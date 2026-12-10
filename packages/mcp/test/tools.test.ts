@@ -154,6 +154,13 @@ describe('descriptions', () => {
     }
     expect(byName(tools, 'list_emails').description).toContain('search_emails');
     expect(byName(tools, 'send_email').description).toContain('rch_test_');
+    const retry =
+      'Always pass an `idempotency_key` (for example a UUID you generate). If the call times out or fails with a network error, the email may already have been sent: retry only with the same `idempotency_key`, which returns the first result instead of sending again.';
+    for (const name of ['send_email', 'send_batch']) {
+      const description = byName(tools, name).description ?? '';
+      expect(description, name).toContain(retry);
+      expect(description.split('rch_test_').length - 1, name).toBe(1);
+    }
   });
 
   it('say that bodies need --include-content on get_email and list_emails', async () => {

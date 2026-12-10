@@ -35,6 +35,15 @@ describe('errors', () => {
     expect(h.stderr()).toContain('Error:');
   });
 
+  it('refuses dot segments as path values and sends nothing', async () => {
+    for (const value of ['..', '.']) {
+      const h = harness();
+      expect(await reatch(h, 'emails', 'get', value), value).toBe(2);
+      expect(h.stderr()).toContain('must be a non-empty string other than "." and ".."');
+      expect(h.seen).toHaveLength(0);
+    }
+  });
+
   it('refuses without a key and names both remedies', async () => {
     vi.stubEnv('REATCH_API_KEY', '');
     const h = harness(undefined, { keychain: emptyKeychain() });

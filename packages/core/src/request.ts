@@ -75,6 +75,9 @@ export function buildRequest(op: ToolOperation, input: Record<string, unknown>):
     const value = rest[name];
     delete rest[name];
     if (value === undefined || value === null || value === '') throw new UsageError(`Missing path parameter: ${name}`);
+    if (value === '.' || value === '..') {
+      throw new UsageError(`${op.sdkMethod}: the path parameter ${name} must be a non-empty string other than "." and "..".`);
+    }
     path = path.replace(`{${name}}`, encodeURIComponent(String(value)));
   }
 
@@ -103,13 +106,15 @@ export async function callOperation(
   client: Reatch,
   op: ToolOperation,
   input: Record<string, unknown>,
-  options: { idempotencyKey?: string } = {},
+  options: { idempotencyKey?: string; signal?: AbortSignal } = {},
 ): Promise<CallResult> {
   const { path, query, body } = buildRequest(op, input);
   const params: { query?: Record<string, unknown>; body?: unknown } = {};
   if (query !== undefined) params.query = query;
   if (body !== undefined) params.body = body;
-  const requestOptions = options.idempotencyKey === undefined ? {} : { idempotencyKey: options.idempotencyKey };
+  const requestOptions: { idempotencyKey?: string; signal?: AbortSignal } = {};
+  if (options.idempotencyKey !== undefined) requestOptions.idempotencyKey = options.idempotencyKey;
+  if (options.signal !== undefined) requestOptions.signal = options.signal;
   const { data, response } = await client.request(op.method, path, params, requestOptions).withResponse();
   return {
     data,

@@ -19,6 +19,12 @@ describe('buildRequest', () => {
     expect(list.query).toEqual({ created_after: '2026-12-10T08:00:00.000Z' });
   });
 
+  it('refuses empty and dot-segment path values', () => {
+    for (const id of ['', '.', '..']) expect(() => buildRequest(op('emails.get'), { id }), id).toThrow(UsageError);
+    expect(() => buildRequest(op('emails.get'), { id: '..' })).toThrow('the path parameter id must be a non-empty string other than "." and ".."');
+    expect(buildRequest(op('emails.get'), { id: '...' }).path).toBe('/emails/...');
+  });
+
   it('leaves map values alone', () => {
     const { body } = buildRequest(op('emails.send'), { tags: { when: '2026-12-10T09:00:00+01:00' } });
     expect(body).toEqual({ tags: { when: '2026-12-10T09:00:00+01:00' } });

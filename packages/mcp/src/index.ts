@@ -3,7 +3,7 @@
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { callOperation, ConfigurationError, createClient, errorJson, UsageError, type CallMeta, type ToolDeps } from '@reatch/tools-core';
+import { callOperation, ConfigurationError, ConnectionError, createClient, errorJson, TimeoutError, UsageError, type CallMeta, type ToolDeps } from '@reatch/tools-core';
 import type { Reatch } from 'reatch';
 import { stripContent } from './content.ts';
 import { allTools } from './tools.ts';
@@ -26,6 +26,7 @@ export interface McpDeps extends ToolDeps {
   stderr?: { write(s: string): void };
 }
 
+const MAYBE_SENT = 'The request may have been sent; retry only with the same idempotency_key.';
 export const NO_KEY_LINE = 'REATCH_API_KEY is not set: every tool call will fail until it is.\n';
 const NO_KEY_MESSAGE = 'No API key: set REATCH_API_KEY in the environment of the MCP server, then restart it.';
 
@@ -47,13 +48,14 @@ function metaOf(meta: CallMeta): CallToolResult['_meta'] {
  * An error result: the error JSON (under the content rule too, in case `details` ever echo a resource),
  * a one-line text, and `_meta.reatch` as on every result (`null`s and `false` when no answer came).
  */
-function failure(error: unknown, includeContent: boolean): CallToolResult {
+function failure(error: unknown, includeContent: boolean, isPost = false): CallToolResult {
   const body = errorJson(error);
   const { status, request_id: requestId } = body.error;
+  const hint = isPost && (error instanceof TimeoutError || error instanceof ConnectionError) ? ` ${MAYBE_SENT}` : '';
   return {
     isError: true,
     structuredContent: (includeContent ? body : stripContent(body)) as Record<string, unknown>,
-    content: [{ type: 'text', text: `${body.error.class}: ${body.error.message}`.replace(/\s*[\r\n]+\s*/g, ' ') }],
+    content: [{ type: 'text', text: `${body.error.class}: ${body.error.message}${hint}`.replace(/\s*[\r\n]+\s*/g, ' ') }],
     _meta: { reatch: { status, request_id: requestId, idempotent_replayed: false } },
   };
 }
@@ -91,7 +93,7 @@ export function createServer(options: McpOptions, deps: McpDeps = {}): Server {
 
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [...visible.values()].map((t) => t.tool) }));
 
-  server.setRequestHandler(CallToolRequestSchema, async (request): Promise<CallToolResult> => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra): Promise<CallToolResult> => {
     const { name } = request.params;
     try {
       const entry = visible.get(name);
@@ -103,12 +105,15 @@ export function createServer(options: McpOptions, deps: McpDeps = {}): Server {
       const { idempotency_key: idempotencyKey, ...input } = request.params.arguments ?? {};
       if (idempotencyKey !== undefined && typeof idempotencyKey !== 'string') throw new UsageError('idempotency_key must be a string');
       const reatch = getClient();
-      const { data, meta } = await callOperation(reatch, entry.op, input, idempotencyKey === undefined ? {} : { idempotencyKey });
+      const { data, meta } = await callOperation(reatch, entry.op, input, {
+        ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+        signal: extra.signal,
+      });
       const shown = options.includeContent ? data : stripContent(data);
       const structured = isRecord(shown) ? shown : { data: shown ?? null };
       return { structuredContent: structured, content: [{ type: 'text', text: JSON.stringify(structured) }], _meta: metaOf(meta) };
     } catch (error) {
-      return failure(error, options.includeContent);
+      return failure(error, options.includeContent, visible.get(name)?.op.method === 'POST');
     }
   });
 

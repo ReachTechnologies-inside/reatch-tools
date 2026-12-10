@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 re@ch
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { KEY, connect, json } from './harness.ts';
 
 const VALIDATION = {
@@ -91,6 +91,49 @@ describe('tool calls', () => {
     expect(missing.isError).toBe(true);
     expect((missing.structuredContent as { error: { class: string; message: string } }).error).toMatchObject({ class: 'UsageError', message: 'Missing path parameter: id' });
     expect(seen).toHaveLength(0);
+  });
+
+  it('refuses a dot-segment id with an error result and sends nothing', async () => {
+    const { call, seen } = await connect();
+    const result = await call('get_email', { id: '..' });
+    expect(result.isError).toBe(true);
+    expect((result.structuredContent as { error: { class: string; message: string } }).error.class).toBe('UsageError');
+    expect(result.content).toEqual([{ type: 'text', text: expect.stringContaining('other than "." and ".."') }]);
+    expect(result._meta).toEqual({ reatch: { status: null, request_id: null, idempotent_replayed: false } });
+    expect(seen).toHaveLength(0);
+  });
+
+  it('adds the may-have-been-sent hint to a POST that times out or loses the connection, not to a GET', async () => {
+    const hint = 'The request may have been sent; retry only with the same idempotency_key.';
+    const lost = async (): Promise<Response> => {
+      throw new TypeError('fetch failed');
+    };
+    const post = await connect({}, lost);
+    const sent = await post.call('send_email', { from: 'a@example.org', to: 'b@example.org', subject: 'x', text: 'y' });
+    expect(sent.isError).toBe(true);
+    expect(sent.content).toEqual([{ type: 'text', text: expect.stringContaining(hint) }]);
+    const get = await connect({}, lost);
+    const read = await get.call('get_email', { id: 'em_1' });
+    expect(read.isError).toBe(true);
+    expect(JSON.stringify(read.content)).not.toContain(hint);
+    const rejected = await connect({}, () => json(VALIDATION, 422));
+    const refused = await rejected.call('send_email', { from: 'a@example.org', to: 'nope', subject: 'x', text: 'y' });
+    expect(JSON.stringify(refused.content)).not.toContain(hint);
+  });
+
+  it('stops without a second request when the client cancels during a Retry-After wait', async () => {
+    const { client, seen } = await connect({ maxRetries: 2 }, () => json({ error: { type: 'rate_limit_error', code: 'rate_limited', message: 'slow' } }, 429, { 'retry-after': '30' }));
+    const controller = new AbortController();
+    const pending = client.callTool(
+      { name: 'send_email', arguments: { from: 'a@example.org', to: 'b@example.org', subject: 'x', text: 'y', idempotency_key: 'k' } },
+      undefined,
+      { signal: controller.signal },
+    );
+    await vi.waitFor(() => expect(seen).toHaveLength(1));
+    controller.abort();
+    await expect(pending).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(seen).toHaveLength(1);
   });
 
   it('encodes path parameters, sends query parameters, and applies the date-time rule', async () => {

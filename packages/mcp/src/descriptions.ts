@@ -40,12 +40,12 @@ const OVERRIDES: Readonly<Record<string, string>> = {
   send_email: [
     'Send one email.',
     'Required: `from` (an address on one of your domains), `to` (an address or a list of addresses) and `subject`, plus a body: `html`, `text` or both (a plain-text part is generated from `html` when `text` is absent). Optional: `cc`, `bcc`, `reply_to`, `attachments` (each with a `filename` and Base64 `content`, up to 20), `tags` (an object of name to value, to find the email again later), `headers`, `category` (`transactional` by default, or `marketing`) and `scheduled_at` (an RFC 3339 date-time with a time zone, to send later; `update_email` reschedules and `cancel_email` cancels).',
-    'Pass an `idempotency_key` whenever you may retry the call, so that a retry does not send the email twice. The result holds the new email\'s `id`: follow it with `get_email`, `list_email_events` or `list_email_recipients`. Use a test key (`rch_test_…`) while trying things out.',
+    'Always pass an `idempotency_key` (for example a UUID you generate). If the call times out or fails with a network error, the email may already have been sent: retry only with the same `idempotency_key`, which returns the first result instead of sending again. The result holds the new email\'s `id`: follow it with `get_email`, `list_email_events` or `list_email_recipients`.',
   ].join('\n\n'),
   send_batch: [
     'Send up to 100 emails in one call.',
     '`emails` is a list of 1–100 emails, each with the fields of `send_email` except `attachments` (use `send_email` for an email with attachments). With `validation: "strict"` (the default) one invalid email refuses the whole batch with a 422 that lists every error; with `permissive` the valid emails are created and each invalid one returns its error in its place. The recipients of the whole batch must fit the quota and sending limits together: otherwise the call fails with 429 and nothing is created.',
-    'One `idempotency_key` covers the whole batch: pass one whenever you may retry. Use a test key (`rch_test_…`) while trying things out.',
+    'One `idempotency_key` covers the whole batch. Always pass an `idempotency_key` (for example a UUID you generate). If the call times out or fails with a network error, the email may already have been sent: retry only with the same `idempotency_key`, which returns the first result instead of sending again.',
   ].join('\n\n'),
   list_emails: [
     'List emails, newest first, one page at a time.',
