@@ -7,7 +7,7 @@
 // ../reatch-sdk-conformance, built (`npm run build` there), or REATCH_CONFORMANCE_DIR. Further
 // arguments go to `reatch-conformance run` (`--group retries`, `--id resources/emails-get`, `--json`).
 //
-//   node scripts/conformance.mjs cli [--group <group>] [--id <id>]
+//   node scripts/conformance.mjs cli|mcp [--group <group>] [--id <id>]
 
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -22,7 +22,7 @@ function fail(message) {
   process.exit(2);
 }
 
-if (tool !== 'cli') fail('usage: node scripts/conformance.mjs cli [reatch-conformance run arguments]');
+if (tool !== 'cli' && tool !== 'mcp') fail('usage: node scripts/conformance.mjs cli|mcp [reatch-conformance run arguments]');
 const harness = join(ROOT, 'conformance', `${tool}-harness.ts`);
 const notApplicable = join(ROOT, 'conformance', `${tool}-not-applicable.json`);
 

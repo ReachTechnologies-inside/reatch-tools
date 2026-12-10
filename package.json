@@ -16,7 +16,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "coverage": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/coverage.mjs",
-    "conformance:cli": "node scripts/conformance.mjs cli"
+    "conformance:cli": "node scripts/conformance.mjs cli",
+    "conformance:mcp": "node scripts/conformance.mjs mcp",
+    "conformance:mcp:check-na": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/mcp-not-applicable.mjs --check"
   },
   "devDependencies": {
     "@types/node": "22.20.7",

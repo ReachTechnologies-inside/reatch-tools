@@ -5,10 +5,10 @@
 // Operation coverage of one tool against the conformance suite: writes the SDK methods the tool exposes
 // to a JSON file and runs `reatch-conformance coverage --sdk-methods <file>` on it.
 //   --tool cli: the SDK method of every CLI command that calls the API (each maps to one operation).
-//   --tool mcp: the SDK method of every MCP tool, with `--scope mcp` (Task 8).
+//   --tool mcp: the SDK method of every MCP tool, listed by default or not, with `--scope mcp`.
 // The suite is the sibling checkout ../reatch-sdk-conformance, built (`npm run build` there), or
 // REATCH_CONFORMANCE_DIR. Exits with the suite's code (0 = every operation covered), 2 on a usage error.
-// Loads the CLI from its TypeScript sources (Node 22.18+, or 22.6+ with --experimental-strip-types).
+// Loads the CLI or the MCP server from its TypeScript sources (Node 22.18+, or 22.6+ with --experimental-strip-types).
 //
 //   node --experimental-strip-types scripts/coverage.mjs --tool cli
 
@@ -46,9 +46,14 @@ async function cliMethods() {
   return methods;
 }
 
-if (tool === 'mcp') fail('--tool mcp is not implemented until Task 8 (the MCP server)');
-const methods = await cliMethods();
-const scope = [];
+/** The SDK method of every MCP tool (all of them, whatever `--allow-destructive` hides). */
+async function mcpMethods() {
+  const { allTools } = await import('../packages/mcp/src/tools.ts');
+  return allTools().map((entry) => entry.op.sdkMethod);
+}
+
+const methods = tool === 'mcp' ? await mcpMethods() : await cliMethods();
+const scope = tool === 'mcp' ? ['--scope', 'mcp'] : [];
 
 const suite = resolve(ROOT, process.env.REATCH_CONFORMANCE_DIR || '../reatch-sdk-conformance');
 const runner = join(suite, 'dist', 'cli.js');
