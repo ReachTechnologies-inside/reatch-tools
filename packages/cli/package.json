@@ -2,12 +2,26 @@
   "name": "@reatch/cli",
   "version": "0.1.0",
   "private": true,
+  "description": "The reatch command line.",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22"
   },
+  "bin": {
+    "reatch": "dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run"
+  },
   "dependencies": {
     "reatch": "file:../../vendor/reatch-0.1.0-9298c4b.tgz"
+  },
+  "devDependencies": {
+    "@reatch/tools-core": "0.0.0"
   }
 }

@@ -12,7 +12,7 @@
     "gen:check": "node scripts/gen.mjs && git diff --exit-code packages/core/src/generated",
     "pin-openapi": "node scripts/pin-openapi.mjs",
     "vendor-sdk": "node scripts/vendor-sdk.mjs",
-    "build": "echo 'build: nothing to build until the CLI and MCP packages have tsup configs'",
+    "build": "npm run build --workspaces --if-present",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "coverage": "echo 'coverage: placeholder until scripts/coverage.mjs exists'"
