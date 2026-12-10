@@ -83,6 +83,8 @@ function main() {
       const op = item[method];
       const sdkMethod = op['x-reatch-sdk-method'];
       if (sdkMethod === null || sdkMethod === undefined) continue;
+      const phase = op['x-reatch-phase'];
+      if (typeof phase !== 'number' || phase > 1) continue; // phase 2 and later are not part of the tools yet
       if (!op.operationId) throw new Error(`${method.toUpperCase()} ${path} has no operationId`);
 
       const params = [...(item.parameters ?? []), ...(op.parameters ?? [])].map(resolveParameter);

@@ -26,7 +26,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const NUMERIC_OFFSET = /[+-]\d{2}(?::?\d{2})?$/;
+const NUMERIC_OFFSET = /T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?[+-]\d{2}(?::?\d{2})?$/i;
 
 /** A date-time string with a numeric UTC offset becomes the same instant in UTC (`Z`); anything else is unchanged. */
 function normaliseDateTime(value: string): string {

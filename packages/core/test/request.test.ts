@@ -31,6 +31,14 @@ describe('buildRequest', () => {
     expect(bad.query).toEqual({ created_after: 'next tuesday+01:00' });
   });
 
+  it('leaves date-only values alone and reads offsets without seconds', () => {
+    expect(buildRequest(op('emails.list'), { created_after: '2026-12-10' }).query).toEqual({ created_after: '2026-12-10' });
+    expect(buildRequest(op('emails.list'), { created_after: '2026-12' }).query).toEqual({ created_after: '2026-12' });
+    expect(buildRequest(op('emails.list'), { created_after: '2026-12-10T09:00+01:00' }).query).toEqual({
+      created_after: '2026-12-10T08:00:00.000Z',
+    });
+  });
+
   it('encodes path parameters', () => {
     expect(buildRequest(op('emails.get'), { id: 'a/b' }).path).toBe('/emails/a%2Fb');
   });

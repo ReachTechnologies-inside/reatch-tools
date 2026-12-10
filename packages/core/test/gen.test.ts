@@ -2,6 +2,7 @@
 // Copyright (c) 2026 re@ch
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -54,6 +55,26 @@ describe('operation table', () => {
 });
 
 describe('generator', () => {
+  it('skips operations above phase 1', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reatch-gen-'));
+    try {
+      cpSync(join(root, 'openapi'), join(dir, 'openapi'), { recursive: true });
+      const file = join(dir, 'openapi', 'openapi.json');
+      const doc = JSON.parse(readFileSync(file, 'utf8'));
+      doc.paths['/emails'].post['x-reatch-phase'] = 2;
+      const text = JSON.stringify(doc);
+      writeFileSync(file, text);
+      writeFileSync(join(dir, 'openapi', 'PINNED'), `tag=test\nsha256=${createHash('sha256').update(text).digest('hex')}\n`);
+      const run = spawnSync(process.execPath, [join(root, 'scripts', 'gen.mjs'), '--root', dir], { encoding: 'utf8' });
+      expect(run.status).toBe(0);
+      const out = readFileSync(join(dir, 'packages', 'core', 'src', 'generated', 'operations.ts'), 'utf8');
+      expect(out).not.toContain('"sdkMethod": "emails.send"');
+      expect(out).toContain('"sdkMethod": "emails.get"');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('refuses a tampered document', () => {
     const dir = mkdtempSync(join(tmpdir(), 'reatch-gen-'));
     try {

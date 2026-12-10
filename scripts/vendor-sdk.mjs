@@ -8,10 +8,10 @@
 //
 // Builds and packs the checkout, moves the tarball to vendor/reatch-<version>-<sha7>.tgz (older
 // vendor/reatch-*.tgz are removed) and writes vendor/SDK (`commit=<40-hex sha>`, `file=<name>`).
-// Refuses a checkout with uncommitted changes. The packages' "reatch" dependency
-// (file:../../vendor/<name>) is updated by hand to the new file name.
+// Refuses a checkout with uncommitted changes. The "reatch" dependency of every workspace package
+// (file:../../vendor/<name>) is rewritten to the new file name; run `npm install` afterwards.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,6 +24,13 @@ function parseArgs(argv) {
 
 function run(cmd, args, cwd) {
   return execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+}
+
+function workspacePackageFiles() {
+  const dir = join(root, 'packages');
+  return readdirSync(dir)
+    .map((name) => join(dir, name, 'package.json'))
+    .filter((file) => existsSync(file));
 }
 
 function main() {
@@ -40,10 +47,17 @@ function main() {
 
   const vendor = join(root, 'vendor');
   mkdirSync(vendor, { recursive: true });
-  for (const name of readdirSync(vendor)) if (/^reatch-.*\.tgz$/.test(name)) rmSync(join(vendor, name));
   const file = `reatch-${version}-${commit.slice(0, 7)}.tgz`;
-  renameSync(tarball, join(vendor, file));
+  copyFileSync(tarball, join(vendor, file)); // the new tarball is in place before any older one is removed
+  rmSync(tarball);
+  for (const name of readdirSync(vendor)) if (/^reatch-.*\.tgz$/.test(name) && name !== file) rmSync(join(vendor, name));
   writeFileSync(join(vendor, 'SDK'), `commit=${commit}\nfile=${file}\n`);
+  for (const pkg of workspacePackageFiles()) {
+    const json = JSON.parse(readFileSync(pkg, 'utf8'));
+    if (json.dependencies?.reatch === undefined) continue;
+    json.dependencies.reatch = `file:../../vendor/${file}`;
+    writeFileSync(pkg, `${JSON.stringify(json, null, 2)}\n`);
+  }
   console.log(`vendored ${file} (commit ${commit})`);
 }
 

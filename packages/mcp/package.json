@@ -4,6 +4,10 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=22" },
-  "dependencies": { "reatch": "file:../../vendor/reatch-0.1.0-9298c4b.tgz" }
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "reatch": "file:../../vendor/reatch-0.1.0-9298c4b.tgz"
+  }
 }

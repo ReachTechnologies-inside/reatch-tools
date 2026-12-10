@@ -13,7 +13,10 @@ export interface ToolConfig {
 
 export interface ToolDeps {
   fetch?: typeof fetch;
-  /** Defaults to `process.env`. */
+  /**
+   * Where the key and base URL are looked up; defaults to `process.env`. The SDK itself still falls back
+   * to `process.env` for a key or base URL left unresolved, so this cannot hide variables set there.
+   */
   env?: Record<string, string | undefined>;
 }
 

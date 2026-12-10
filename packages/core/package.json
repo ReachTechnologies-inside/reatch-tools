@@ -5,9 +5,15 @@
   "description": "Shared core of the reatch CLI and MCP server (bundled into both, never published).",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "main": "./src/index.ts",
   "types": "./src/index.ts",
-  "exports": { ".": "./src/index.ts" },
-  "dependencies": { "reatch": "file:../../vendor/reatch-0.1.0-9298c4b.tgz" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "reatch": "file:../../vendor/reatch-0.1.0-9298c4b.tgz"
+  }
 }
