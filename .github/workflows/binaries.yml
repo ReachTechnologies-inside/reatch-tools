@@ -102,7 +102,12 @@ jobs:
               console.log('::error::' + process.env.BUN_ZIP + '.zip has sha256 ' + hash + ', expected ' + process.env.BUN_SHA256 + '.');
               process.exit(1);
             }" "$RUNNER_TEMP/bun.zip"
-          unzip -q -j "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP/bun-bin"
+          if [ "$RUNNER_OS" = Windows ]; then
+            # Git Bash has no unzip; 7-Zip is preinstalled. `e` flattens the paths, like `unzip -j`.
+            7z e -y -o"$RUNNER_TEMP/bun-bin" "$RUNNER_TEMP/bun.zip" > /dev/null
+          else
+            unzip -q -j "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP/bun-bin"
+          fi
           echo "$RUNNER_TEMP/bun-bin" >> "$GITHUB_PATH"
 
       - name: Bun version
@@ -116,6 +121,16 @@ jobs:
 
       - name: Compile ${{ env.ASSET }}
         run: bun build --compile packages/cli/dist/bin.js --outfile "dist-bin/$ASSET"
+
+      # bun build --compile leaves a signature that no longer matches the file (Bun's own on x64, a linker
+      # ad-hoc one on arm64), and keychain access is bound to that identity. Sign it afresh, ad hoc, so the
+      # keychain round trip works and the released asset is signed the same way.
+      - name: Sign ${{ env.ASSET }} (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          codesign --remove-signature "dist-bin/$ASSET"
+          codesign --force --sign - "dist-bin/$ASSET"
+          codesign --verify --strict "dist-bin/$ASSET"
 
       # A dedicated, unlocked default keychain: the round trip never depends on the runner's login keychain.
       - name: Test keychain (macOS)
