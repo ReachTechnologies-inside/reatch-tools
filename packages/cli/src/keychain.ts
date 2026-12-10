@@ -13,10 +13,14 @@ interface Entry {
 }
 
 /** The OS keychain (service `reatch`, account `default`). The native module loads on first use, so a missing binding means "not available". */
-export function systemKeychain(): Keychain {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function systemKeychain(load: () => Promise<{ Entry: new (service: string, account: string, options?: any) => Entry }> = () => import('@napi-rs/keyring')): Keychain {
   let entry: Promise<Entry> | undefined;
   const open = (): Promise<Entry> => {
-    entry ??= import('@napi-rs/keyring').then((m) => new m.Entry(SERVICE, ACCOUNT));
+    entry ??= load().then(
+      // On Linux, pin the entry to the Secret Service: the default would fall back to the in-memory kernel keyring, which is lost at reboot.
+      (m) => new m.Entry(SERVICE, ACCOUNT, { linux: { store: 'secret-service' } }),
+    );
     return entry;
   };
   return {

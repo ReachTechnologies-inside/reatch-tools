@@ -44,7 +44,7 @@ describe('emails send conveniences', () => {
     const h = harness();
     const data = JSON.stringify({ from: 'a@x.eu', to: ['b@y.eu'], subject: 's', html: 'old', tags: { a: '1' } });
     expect(await reatch(h, 'emails', 'send', '--data', data, '--html-file', join(dir, 'f.html'), '--tag', 'b=2')).toBe(0);
-    expect(JSON.parse(h.seen[0]?.body ?? '')).toMatchObject({ html: '<p>Héllo</p>', tags: { b: '2' } });
+    expect(JSON.parse(h.seen[0]?.body ?? '')).toEqual({ from: 'a@x.eu', to: ['b@y.eu'], subject: 's', html: '<p>Héllo</p>', tags: { b: '2' } });
   });
 
   it('rejects a tag without = or a header without :', async () => {
@@ -74,6 +74,14 @@ describe('binary and credential conveniences', () => {
     const h = harness(() => new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'application/zip' } }));
     expect(await reatch(h, 'privacy', 'exports', 'download', 'exp_1', '--output', '-')).toBe(0);
     expect(h.out.join('')).toBe(Buffer.from([1, 2, 3]).toString('utf8'));
+  });
+
+  it('keeps the saved note off stdout with --json', async () => {
+    const { dir } = files();
+    const h = harness(() => new Response(new Uint8Array([1]), { status: 200, headers: { 'content-type': 'application/zip' } }));
+    expect(await reatch(h, 'privacy', 'exports', 'download', 'exp_1', '--output', join(dir, 'o.zip'), '--json')).toBe(0);
+    expect(h.stdout()).toBe('');
+    expect(h.stderr()).toContain('Saved 1 bytes');
   });
 
   it('writes an export to a file with --output', async () => {

@@ -6,6 +6,7 @@ import { readStdin } from '../args.ts';
 import { asString, isTty, toolConfig } from '../config.ts';
 import { GLOBAL_OPTIONS } from '../options.ts';
 import { hiddenPrompt } from '../prompt.ts';
+import type { Keychain } from '../index.ts';
 import type { LocalCommand } from './command.ts';
 
 const KEY_SHAPE = /^rch_(?:live|test)_\S+$/;
@@ -17,14 +18,21 @@ export function maskKey(key: string): string {
   return `${prefix}…${key.slice(-4)}`;
 }
 
+export async function requireKeychain(keychain: Keychain): Promise<void> {
+  if (!(await keychain.available())) {
+    throw new UsageError('No OS keychain is available here, so no key can be stored. Set REATCH_API_KEY instead.');
+  }
+}
+
 export const login: LocalCommand = {
   positionals: [],
   options: GLOBAL_OPTIONS,
   flags: [['--base-url <url>', 'API base URL used to check the key']],
   async run({ values, deps, env }) {
-    if (!(await deps.keychain.available())) {
-      throw new UsageError('No OS keychain is available here, so no key can be stored. Set REATCH_API_KEY instead.');
+    if (asString(values['api-key']) !== undefined) {
+      throw new UsageError('Do not pass the key with --api-key (it would stay in your shell history). Pipe it in instead: `reatch login < keyfile`, or run `reatch login` on a terminal.');
     }
+    await requireKeychain(deps.keychain);
     const raw = isTty(deps.stdin)
       ? await hiddenPrompt('API key: ', deps.stdin as NodeJS.ReadableStream, (s) => deps.stderr.write(s))
       : await readStdin(deps.stdin);
@@ -54,6 +62,7 @@ export const logout: LocalCommand = {
   options: GLOBAL_OPTIONS,
   flags: [],
   async run({ deps }) {
+    await requireKeychain(deps.keychain);
     const had = await deps.keychain.delete();
     return { stdout: had ? 'Logged out. The stored key was removed.\n' : 'No key was stored.\n', stderr: '' };
   },

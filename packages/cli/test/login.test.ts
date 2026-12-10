@@ -57,6 +57,23 @@ describe('login', () => {
   });
 });
 
+describe('login and logout without a usable backend or with --api-key', () => {
+  it('refuses --api-key', async () => {
+    const kc = fakeKeychain();
+    const h = harness(() => json(USAGE), { stdin: 'rch_test_abc\n', keychain: kc });
+    expect(await reatch(h, 'login', '--api-key', 'rch_test_abc')).toBe(2);
+    expect(h.seen).toHaveLength(0);
+    expect(kc.stored).toBeNull();
+    expect(h.stderr()).not.toContain('rch_test_abc');
+  });
+
+  it('logout without a keychain exits 2 with the same hint', async () => {
+    const h = harness(undefined, { keychain: fakeKeychain(null, false) });
+    expect(await reatch(h, 'logout')).toBe(2);
+    expect(h.stderr()).toContain('REATCH_API_KEY');
+  });
+});
+
 describe('logout', () => {
   it('deletes, then says nothing was stored', async () => {
     const kc = fakeKeychain('rch_test_abc');

@@ -49,9 +49,11 @@ describe('webhooks verify', () => {
   });
 
   it('exits 4 on a tampered body and on a stale timestamp', async () => {
+    const realNow = Date.now;
     const h = verifying(PAYLOAD.replace('2432232314', '2432232315'));
     expect(await reatch(h, 'webhooks', 'verify', ...headers())).toBe(4);
     expect(h.stdout()).toBe('');
+    expect(Date.now).toBe(realNow);
     const stale = verifying(PAYLOAD, (TIMESTAMP + 3600) * 1000);
     expect(await reatch(stale, 'webhooks', 'verify', ...headers())).toBe(4);
   });

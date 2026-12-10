@@ -10,7 +10,7 @@ import { localCommands } from './index.ts';
 
 const SHELLS = ['bash', 'zsh', 'fish'];
 
-interface Entry {
+export interface Entry {
   path: string;
   /** A command that takes arguments: matched by prefix. */
   leaf: boolean;
@@ -50,6 +50,23 @@ function entries(): Entry[] {
   return out;
 }
 
+const SAFE = /^-{0,2}[a-z0-9-]+$/;
+
+/** Every word that goes into a script must be plain; anything else is refused so no document can inject shell code. */
+export function checkWords(list: readonly Entry[]): void {
+  for (const e of list) {
+    for (const word of [...e.path.split(' ').filter((w) => w !== ''), ...e.words]) {
+      if (!SAFE.test(word)) throw new Error(`Refusing to put "${word}" in a completion script`);
+    }
+  }
+}
+
+export function scriptFor(shell: string): string {
+  const list = entries();
+  checkWords(list);
+  return shell === 'bash' ? bash(list) : shell === 'zsh' ? zsh(list) : fish(list);
+}
+
 function bash(list: Entry[]): string {
   const cases = list.map((e) => `    "${e.path === '' ? '' : ` ${e.path}`}"${e.leaf ? '*' : ''}) words="${e.words.join(' ')}" ;;`);
   return [
@@ -86,7 +103,11 @@ function zsh(list: Entry[]): string {
     '  esac',
     '  compadd -a candidates',
     '}',
-    'compdef _reatch reatch',
+    'if [ "$funcstack[1]" = "_reatch" ]; then',
+    '  _reatch "$@"',
+    'else',
+    '  compdef _reatch reatch',
+    'fi',
     '',
   ].join('\n');
 }
@@ -128,8 +149,6 @@ export const completion: LocalCommand = {
   async run({ positionals }) {
     const shell = positionals[0] as string;
     if (!SHELLS.includes(shell)) throw new UsageError(`Unknown shell "${shell}". Choose one of: ${SHELLS.join(', ')}.`);
-    const list = entries();
-    const script = shell === 'bash' ? bash(list) : shell === 'zsh' ? zsh(list) : fish(list);
-    return { stdout: script, stderr: '' };
+    return { stdout: scriptFor(shell), stderr: '' };
   },
 };

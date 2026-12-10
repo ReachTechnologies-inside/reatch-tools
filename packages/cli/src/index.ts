@@ -98,6 +98,7 @@ async function runLeaf(words: string[], op: ToolOperation, rest: string[], deps:
   let data: unknown;
   let meta: CallMeta;
   let text: string | Uint8Array;
+  let saved = '';
   if (all) {
     const collected = await collectPages(client, op, input, maxItems);
     meta = collected.meta;
@@ -115,7 +116,8 @@ async function runLeaf(words: string[], op: ToolOperation, rest: string[], deps:
         } catch (error) {
           throw new UsageError(`Cannot write ${output}: ${error instanceof Error ? error.message : String(error)}`);
         }
-        text = `Saved ${data.length} bytes to ${output}\n`;
+        text = '';
+        saved = `Saved ${data.length} bytes to ${output}\n`;
       } else {
         if (deps.stdout.isTTY === true) throw new UsageError('Refusing to write binary data to a terminal. Redirect the output to a file.');
         text = data;
@@ -125,7 +127,7 @@ async function runLeaf(words: string[], op: ToolOperation, rest: string[], deps:
     }
   }
   const stderr = values.meta === true && !asJson && meta.request_id !== null ? `request ${meta.request_id}\n` : '';
-  return { stdout: text, stderr };
+  return { stdout: text, stderr: saved + stderr };
 }
 
 async function runLocal(words: string[], node: Node, rest: string[], deps: CliDeps, env: Record<string, string | undefined>): Promise<Outcome> {

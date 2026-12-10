@@ -60,3 +60,23 @@ describe('local commands', () => {
     for (const line of h.stdout().split('\n')) expect(line.length).toBeLessThanOrEqual(30 + 2 + 84);
   });
 });
+
+describe('completion safety', () => {
+  it('only puts plain words into the scripts', async () => {
+    const { checkWords, scriptFor } = await import('../src/local/completion.ts');
+    for (const shell of ['bash', 'zsh', 'fish']) expect(scriptFor(shell).length).toBeGreaterThan(100);
+    expect(() => checkWords([{ path: 'a', leaf: false, words: ['ok', '$(touch x)'], flags: [] }])).toThrow(/Refusing/);
+    expect(() => checkWords([{ path: 'a; rm', leaf: false, words: [], flags: [] }])).toThrow(/Refusing/);
+  });
+
+  it('zsh script parses', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const { scriptFor } = await import('../src/local/completion.ts');
+    try {
+      execFileSync('zsh', ['-n', '/dev/stdin'], { input: scriptFor('zsh') });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw error;
+    }
+  });
+});
