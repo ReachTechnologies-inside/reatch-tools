@@ -123,7 +123,7 @@ reatch emails send --data @email.json --json --meta
 `reatch webhooks verify` checks a webhook request's signature on your machine, with no API call: it prints the payload and exits `0` when the signature is valid, and exits `4` when it is not.
 
 ```sh
-reatch webhooks verify --secret "$REATCH_WEBHOOK_SECRET" --payload-file body.json \
+reatch webhooks verify --payload-file body.json \
   --header "webhook-id: $WEBHOOK_ID" \
   --header "webhook-timestamp: $WEBHOOK_TIMESTAMP" \
   --header "webhook-signature: $WEBHOOK_SIGNATURE"

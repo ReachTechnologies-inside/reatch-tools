@@ -53,7 +53,9 @@ export const login: LocalCommand = {
     await deps.keychain.set(key);
     const lines = [`Logged in with ${maskKey(key)}. The key is stored in the OS keychain.`];
     if (restricted) lines.push('This is a restricted (sending-only) key: it can send email but not read usage or manage the account.');
-    return { stdout: `${lines.join('\n')}\n`, stderr: '' };
+    const envKey = env.REATCH_API_KEY;
+    const stderr = envKey !== undefined && envKey.trim() !== '' ? 'REATCH_API_KEY is set and takes precedence over the stored key.\n' : '';
+    return { stdout: `${lines.join('\n')}\n`, stderr };
   },
 };
 

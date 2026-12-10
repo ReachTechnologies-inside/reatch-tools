@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 re@ch
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeKeychain, harness, json, reatch, useKey } from './harness.ts';
 
 useKey();
@@ -19,6 +19,17 @@ describe('login', () => {
     expect(h.seen[0]?.url.pathname).toBe('/v1/usage');
     expect(h.seen[0]?.headers.get('authorization')).toBe('Bearer rch_test_abc');
     expect(h.stdout() + h.stderr()).not.toContain('rch_test_abc');
+  });
+
+  it('says on stderr that REATCH_API_KEY takes precedence, only when it is set', async () => {
+    const note = 'REATCH_API_KEY is set and takes precedence over the stored key.';
+    const withEnv = harness(() => json(USAGE), { stdin: 'rch_test_abc\n', keychain: fakeKeychain() });
+    expect(await reatch(withEnv, 'login')).toBe(0);
+    expect(withEnv.stderr()).toContain(note);
+    vi.stubEnv('REATCH_API_KEY', '');
+    const without = harness(() => json(USAGE), { stdin: 'rch_test_abc\n', keychain: fakeKeychain() });
+    expect(await reatch(without, 'login')).toBe(0);
+    expect(without.stderr()).not.toContain(note);
   });
 
   it('login refuses bad prefix', async () => {
