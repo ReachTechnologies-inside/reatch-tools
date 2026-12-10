@@ -19,6 +19,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@napi-rs/keyring": "2.1.2",
     "reatch": "file:../../vendor/reatch-0.1.0-9298c4b.tgz"
   },
   "devDependencies": {

@@ -11,5 +11,5 @@ export default defineConfig({
   clean: true,
   banner: { js: '#!/usr/bin/env node' },
   noExternal: ['@reatch/tools-core'],
-  external: ['reatch'],
+  external: ['reatch', '@napi-rs/keyring'],
 });

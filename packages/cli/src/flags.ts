@@ -26,6 +26,12 @@ const OWN_PAGING_FLAGS = ['limit', 'cursor'];
 /** Body properties that carry a credential and get no flag. */
 const CREDENTIAL_PROPERTIES = ['api_token'];
 
+/** The credential body properties of an operation (they get a \`--<name>-stdin\` flag, never a value flag). */
+export function credentialProps(op: ToolOperation): string[] {
+  const properties = op.body?.properties;
+  return isRecord(properties) ? CREDENTIAL_PROPERTIES.filter((p) => p in properties) : [];
+}
+
 function isRecord(value: unknown): value is JsonSchema {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -73,3 +73,32 @@ export function useKey(): void {
 export async function reatch(h: Harness, ...argv: string[]): Promise<number> {
   return run(argv, h.deps);
 }
+
+export interface FakeKeychain extends Keychain {
+  stored: string | null;
+  calls: string[];
+}
+
+/** A keychain in memory; `availability` false makes `available()` answer false. */
+export function fakeKeychain(stored: string | null = null, availability = true): FakeKeychain {
+  const kc: FakeKeychain = {
+    stored,
+    calls: [],
+    get: async () => {
+      kc.calls.push('get');
+      return kc.stored;
+    },
+    set: async (key) => {
+      kc.calls.push('set');
+      kc.stored = key;
+    },
+    delete: async () => {
+      kc.calls.push('delete');
+      const had = kc.stored !== null;
+      kc.stored = null;
+      return had;
+    },
+    available: async () => availability,
+  };
+  return kc;
+}

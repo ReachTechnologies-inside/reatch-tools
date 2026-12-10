@@ -27,8 +27,9 @@ describe('command tree', () => {
     expect(h.seen[2]).toMatchObject({ method: 'POST' });
     expect(h.seen[2]?.url.pathname).toBe('/v1/webhooks/wh_1/rotate-secret');
 
-    await reatch(h, 'domains', 'dns-setup', 'cloudflare', 'dom_1');
-    expect(h.seen[3]?.url.pathname).toBe('/v1/domains/dom_1/dns-setup/cloudflare');
+    const withToken = harness(undefined, { stdin: 'tok\n' });
+    await reatch(withToken, 'domains', 'dns-setup', 'cloudflare', 'dom_1', '--api-token-stdin');
+    expect(withToken.seen[0]?.url.pathname).toBe('/v1/domains/dom_1/dns-setup/cloudflare');
   });
 
   it('reaches all 54 SDK methods', async () => {
@@ -47,9 +48,10 @@ describe('command tree', () => {
   it('sends a request for every operation with its positionals', async () => {
     for (const op of operations) {
       if (op.response === 'binary') continue;
-      const h = harness(() => json({ object: 'list', data: [], has_more: false, next_cursor: null }));
+      const h = harness(() => json({ object: 'list', data: [], has_more: false, next_cursor: null }), { stdin: 'secret\n' });
       const words = op.sdkMethod.split('.').map(kebab);
-      const code = await reatch(h, ...words, ...op.pathParams.map((p) => `${p}_v`), '--data', '{}');
+      const credential = op.sdkMethod === 'domains.dnsSetup.cloudflare' ? ['--api-token-stdin'] : [];
+      const code = await reatch(h, ...words, ...op.pathParams.map((p) => `${p}_v`), '--data', '{}', ...credential);
       expect(code, op.sdkMethod).toBe(0);
       expect(h.seen, op.sdkMethod).toHaveLength(1);
       expect(h.seen[0]?.method).toBe(op.method);

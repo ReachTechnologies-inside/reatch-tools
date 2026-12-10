@@ -13,12 +13,22 @@ import {
   type ToolDeps,
   type ToolOperation,
 } from '@reatch/tools-core';
-import { GLOBAL_FLAGS, VALUE_GLOBALS, parseOptions, parseRetries, parseSeconds, readData, splitWords, type OptionSpec, type ParsedValues } from './args.ts';
+import { writeFile } from 'node:fs/promises';
+import { GLOBAL_FLAGS, VALUE_GLOBALS, parseOptions, readData, splitWords } from './args.ts';
 import { helpGroup, helpRoot, positionalName, tree, commandWords, type Node } from './commands.ts';
-import { flagsFor, flagValue, type FlagSpec } from './flags.ts';
+import { asString, resolveKey, toolConfig } from './config.ts';
+import { applyCredentials } from './credentials.ts';
+import { applyEmailsSend } from './emails-send.ts';
+import { flagsFor, flagValue } from './flags.ts';
+import type { LocalCommand, Outcome } from './local/command.ts';
+import { helpLeaf, helpLocal } from './local/help.ts';
+import { localCommands } from './local/index.ts';
+import { leafOptions } from './options.ts';
 import { humanError, humanItems, humanOutput, jsonOutput } from './output.ts';
+import pkg from '../package.json' with { type: 'json' };
 
-export const VERSION = '0.1.0';
+export const VERSION: string = pkg.version;
+export { systemKeychain } from './keychain.ts';
 
 export interface Keychain {
   get(): Promise<string | null>;
@@ -35,77 +45,7 @@ export interface CliDeps extends ToolDeps {
   now?: () => number;
 }
 
-interface Outcome {
-  stdout: string | Uint8Array;
-  stderr: string;
-}
-
 const HELP_HINT = 'Run `reatch help` to list the commands.';
-const ENV_HINT = 'No API key. Set REATCH_API_KEY, run `reatch login`, or pass --api-key.';
-
-function asString(value: ParsedValues[string]): string | undefined {
-  return typeof value === 'string' ? value : undefined;
-}
-
-function leafOptions(op: ToolOperation, specs: readonly FlagSpec[]): Record<string, OptionSpec> {
-  const options: Record<string, OptionSpec> = {
-    'api-key': { type: 'string' },
-    'base-url': { type: 'string' },
-    json: { type: 'boolean' },
-    meta: { type: 'boolean' },
-    'max-retries': { type: 'string' },
-    timeout: { type: 'string' },
-    color: { type: 'boolean' },
-    data: { type: 'string' },
-    help: { type: 'boolean', short: 'h' },
-  };
-  if (op.method === 'POST') options['idempotency-key'] = { type: 'string' };
-  if (op.response === 'page') {
-    options.all = { type: 'boolean' };
-    options['max-items'] = { type: 'string' };
-  }
-  for (const spec of specs) {
-    options[spec.name] = spec.kind.type === 'boolean' ? { type: 'boolean' } : { type: 'string', ...(spec.kind.type === 'array' ? { multiple: true } : {}) };
-  }
-  return options;
-}
-
-function helpLeaf(words: string[], op: ToolOperation, specs: readonly FlagSpec[]): string {
-  const positionals = op.pathParams.map(positionalName);
-  const lines = [op.summary, '', `Usage: reatch ${[...words, ...positionals].join(' ')} [flags]`];
-  const flag = (name: string, text: string): string => `  ${name.padEnd(30)}${text}`.trimEnd();
-  const own = [...specs].map((s) => {
-    const value = s.kind.type === 'boolean' ? '' : ` <${s.kind.type === 'array' ? s.kind.item : s.kind.type}>`;
-    const label = s.kind.type === 'boolean' ? `--${s.name}, --no-${s.name}` : `--${s.name}${value}`;
-    return flag(label + (s.kind.type === 'array' ? ' (repeatable)' : ''), s.description);
-  });
-  lines.push('', 'Flags:');
-  lines.push(flag('--data <json|@file|->', 'the whole request object; flags override its keys'));
-  lines.push(...own);
-  if (op.method === 'POST') lines.push(flag('--idempotency-key <key>', 'make the request safe to retry'));
-  if (op.response === 'page') {
-    lines.push(flag('--all', 'follow every page and print all items'));
-    lines.push(flag('--max-items <n>', 'with --all, stop after n items'));
-  }
-  lines.push(flag('--json', 'print the API JSON only'), flag('--meta', 'add request metadata'), flag('--api-key <key>', 'API key'), flag('--base-url <url>', 'API base URL'));
-  lines.push(flag('--max-retries <n>', 'retries on transient failures'), flag('--timeout <seconds>', 'per-attempt timeout'), flag('--no-color', 'never colour the output'), '');
-  return lines.join('\n');
-}
-
-async function resolveKey(flagKey: string | undefined, env: Record<string, string | undefined>, keychain: Keychain): Promise<string> {
-  if (flagKey !== undefined && flagKey !== '') return flagKey;
-  const fromEnv = env.REATCH_API_KEY;
-  if (fromEnv !== undefined && fromEnv !== '') return fromEnv;
-  let stored: string | null = null;
-  try {
-    stored = await keychain.get();
-  } catch (error) {
-    const kind = error instanceof Error ? error.name : 'error';
-    throw new UsageError(`Could not read the stored key from the keychain (${kind}). Set REATCH_API_KEY instead, or pass --api-key.`);
-  }
-  if (stored !== null && stored !== '') return stored;
-  throw new UsageError(ENV_HINT);
-}
 
 async function runLeaf(words: string[], op: ToolOperation, rest: string[], deps: CliDeps, env: Record<string, string | undefined>): Promise<Outcome> {
   const specs = flagsFor(op);
@@ -120,17 +60,13 @@ async function runLeaf(words: string[], op: ToolOperation, rest: string[], deps:
 
   const all = values.all === true;
   if (all && values['idempotency-key'] !== undefined) throw new UsageError('--idempotency-key cannot be used with --all');
-  if (op.response === 'binary' && deps.stdout.isTTY === true) {
+  const output = asString(values.output);
+  const toStdout = output === undefined || output === '-';
+  if (op.response === 'binary' && toStdout && deps.stdout.isTTY === true) {
     throw new UsageError('Refusing to write binary data to a terminal. Redirect the output to a file.');
   }
 
-  const config: ToolConfig = {};
-  const baseUrl = asString(values['base-url']);
-  if (baseUrl !== undefined) config.baseUrl = baseUrl;
-  const retries = asString(values['max-retries']);
-  if (retries !== undefined) config.maxRetries = parseRetries(retries);
-  const timeout = asString(values.timeout);
-  if (timeout !== undefined) config.timeoutSeconds = parseSeconds(timeout);
+  const config = toolConfig(values);
 
   const dataSource = asString(values.data);
   const input: Record<string, unknown> = dataSource === undefined ? {} : await readData(dataSource, deps.stdin);
@@ -138,6 +74,8 @@ async function runLeaf(words: string[], op: ToolOperation, rest: string[], deps:
     const raw = values[spec.name];
     if (raw !== undefined) input[spec.wire] = flagValue(spec, raw);
   }
+  if (op.sdkMethod === 'emails.send') await applyEmailsSend(values, input);
+  await applyCredentials(op, values, input, deps, dataSource === '-');
   op.pathParams.forEach((param, i) => {
     input[param] = positionals[i];
   });
@@ -150,7 +88,7 @@ async function runLeaf(words: string[], op: ToolOperation, rest: string[], deps:
     maxItems = Number(maxItemsRaw);
   }
 
-  config.apiKey = await resolveKey(asString(values['api-key']), env, deps.keychain);
+  config.apiKey = (await resolveKey(asString(values['api-key']), env, deps.keychain)).key;
   const clientDeps: ToolDeps = { env };
   if (deps.fetch !== undefined) clientDeps.fetch = deps.fetch;
   const client = createClient(config, clientDeps);
@@ -171,8 +109,17 @@ async function runLeaf(words: string[], op: ToolOperation, rest: string[], deps:
     data = result.data;
     meta = result.meta;
     if (data instanceof Uint8Array) {
-      if (deps.stdout.isTTY === true) throw new UsageError('Refusing to write binary data to a terminal. Redirect the output to a file.');
-      text = data;
+      if (output !== undefined && output !== '-') {
+        try {
+          await writeFile(output, data);
+        } catch (error) {
+          throw new UsageError(`Cannot write ${output}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        text = `Saved ${data.length} bytes to ${output}\n`;
+      } else {
+        if (deps.stdout.isTTY === true) throw new UsageError('Refusing to write binary data to a terminal. Redirect the output to a file.');
+        text = data;
+      }
     } else {
       text = asJson ? jsonOutput(data, values.meta === true ? meta : null) : humanOutput(op, data, useColor);
     }
@@ -181,12 +128,23 @@ async function runLeaf(words: string[], op: ToolOperation, rest: string[], deps:
   return { stdout: text, stderr };
 }
 
+async function runLocal(words: string[], node: Node, rest: string[], deps: CliDeps, env: Record<string, string | undefined>): Promise<Outcome> {
+  const command = localCommands[node.local as string] as LocalCommand;
+  const { values, positionals } = parseOptions(rest, command.options, `Run \`reatch ${words.join(' ')} --help\` for the flags.`);
+  if (values.help === true) return { stdout: helpLocal(words, node.summary ?? '', command), stderr: '' };
+  const usage = `reatch ${[...words, ...command.positionals].join(' ')}`;
+  if (positionals.length < command.positionals.length) throw new UsageError(`Missing ${command.positionals[positionals.length]}. Usage: ${usage}`);
+  if (positionals.length > command.positionals.length) throw new UsageError(`Unexpected argument "${positionals[command.positionals.length]}". Usage: ${usage}`);
+  return command.run({ values, positionals, deps, env });
+}
+
 async function dispatch(argv: string[], deps: CliDeps, env: Record<string, string | undefined>): Promise<Outcome> {
   let args = argv;
   if (args[0] === 'help') args = [...args.slice(1), '--help'];
   const { words, rest } = splitWords(args, (done, next) => nodeAt(done)?.children.has(next) === true);
   const node = nodeAt(words) as Node;
   if (node.op !== undefined) return runLeaf(words, node.op, rest, deps, env);
+  if (node.local !== undefined) return runLocal(words, node, rest, deps, env);
 
   if (words.length === 0 && rest.includes('--version')) return { stdout: `${VERSION}\n`, stderr: '' };
   const wantsHelp = rest.includes('--help') || rest.includes('-h');
