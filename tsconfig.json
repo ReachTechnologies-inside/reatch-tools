@@ -15,5 +15,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["packages/*/src", "packages/*/test", "conformance", "vitest.config.ts"]
+  "include": ["packages/*/src", "packages/*/test", "conformance", "test", "vitest.config.ts"]
 }

@@ -15,7 +15,8 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "coverage": "echo 'coverage: placeholder until scripts/coverage.mjs exists'"
+    "coverage": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/coverage.mjs",
+    "conformance:cli": "node scripts/conformance.mjs cli"
   },
   "devDependencies": {
     "@types/node": "22.20.7",
