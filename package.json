@@ -5,7 +5,7 @@
   "description": "The reatch CLI and the local MCP server, built on the reatch SDK.",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.4" },
   "workspaces": ["packages/core", "packages/cli", "packages/mcp"],
   "scripts": {
     "gen": "node scripts/gen.mjs",

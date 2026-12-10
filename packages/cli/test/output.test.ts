@@ -108,3 +108,25 @@ describe('human output', () => {
     expect(env.stdout()).not.toContain('\u001b');
   });
 });
+
+describe('review fixes: output', () => {
+  it('--all --json --meta wraps the items', async () => {
+    const h = harness((_s, i) => json({ ...page(i === 0), data: [{ id: `em_${i}` }] }));
+    await reatch(h, 'emails', 'list', '--all', '--json', '--meta');
+    expect(JSON.parse(h.stdout())).toEqual({ data: [{ id: 'em_0' }, { id: 'em_1' }], meta: { status: 200, request_id: 'req_test', idempotent_replayed: false } });
+  });
+
+  it('strips control characters and newlines from human output only', async () => {
+    const evil = { object: 'email', id: 'em_1', subject: 'a\nb\u001b[31mred\u009b', note: 'x\u001b]0;t\u0007y' };
+    const h = harness(() => json(evil));
+    await reatch(h, 'emails', 'get', 'em_1');
+    expect(h.stdout()).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+    expect(h.stdout()).toContain('a b[31mred');
+    const l = harness(() => json({ ...page(false), data: [evil] }));
+    await reatch(l, 'emails', 'list');
+    expect(l.stdout()).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+    const j = harness(() => json(evil));
+    await reatch(j, 'emails', 'get', 'em_1', '--json');
+    expect(JSON.parse(j.stdout())).toEqual(evil);
+  });
+});

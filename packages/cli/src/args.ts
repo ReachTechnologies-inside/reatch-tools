@@ -5,8 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { UsageError } from '@reatch/tools-core';
 
-const VALUE_GLOBALS = ['--api-key', '--base-url', '--max-retries', '--timeout'];
-const BOOLEAN_GLOBALS = ['--json', '--meta', '--no-color', '--help', '-h', '--version'];
+export const VALUE_GLOBALS = ['--api-key', '--base-url', '--max-retries', '--timeout'];
+export const GLOBAL_FLAGS = ['--json', '--meta', '--no-color', '--help', '-h', '--version'];
 
 /**
  * Splits the leading command words off `argv`, letting global flags come first (`reatch --json emails list`).
@@ -23,7 +23,7 @@ export function splitWords(argv: readonly string[], hasChild: (words: string[], 
         pre.push(token);
         if (i + 1 < argv.length) pre.push(argv[i + 1] as string);
         i += 2;
-      } else if (BOOLEAN_GLOBALS.includes(token) || VALUE_GLOBALS.some((g) => token.startsWith(`${g}=`))) {
+      } else if (GLOBAL_FLAGS.includes(token) || VALUE_GLOBALS.some((g) => token.startsWith(`${g}=`))) {
         pre.push(token);
         i += 1;
       } else break;
@@ -35,6 +35,8 @@ export function splitWords(argv: readonly string[], hasChild: (words: string[], 
   return { words, rest: [...pre, ...argv.slice(i)] };
 }
 
+const NOT_NEGATABLE = ['json', 'meta', 'all', 'help', 'color'];
+
 export interface OptionSpec {
   type: 'string' | 'boolean';
   multiple?: boolean;
@@ -45,6 +47,14 @@ export type ParsedValues = Record<string, string | boolean | (string | boolean)[
 
 /** Parses flags and positionals strictly; a parser failure becomes a usage error. */
 export function parseOptions(args: readonly string[], options: Record<string, OptionSpec>, help: string): { values: ParsedValues; positionals: string[] } {
+  for (const token of args) {
+    if (token === '--') break;
+    if (!token.startsWith('--')) continue;
+    const name = token.slice(2).split('=')[0] ?? '';
+    const base = name.startsWith('no-') ? name.slice(3) : null;
+    const bad = name === 'color' || (base !== null && base !== 'color' && (NOT_NEGATABLE.includes(base) || options[base]?.type !== 'boolean'));
+    if (bad) throw new UsageError(`Unknown option '--${name}'. ${help}`);
+  }
   try {
     const { values, positionals } = parseArgs({ args: [...args], options, allowPositionals: true, allowNegative: true, strict: true });
     return { values: values as ParsedValues, positionals };
@@ -67,7 +77,10 @@ export async function readStdin(stdin: NodeJS.ReadableStream | string): Promise<
 /** `--data <json>`, `--data @file.json` or `--data -`: the whole wire-form object. */
 export async function readData(source: string, stdin: NodeJS.ReadableStream | string): Promise<Record<string, unknown>> {
   let text: string;
-  if (source === '-') text = await readStdin(stdin);
+  if (source === '-') {
+    if (typeof stdin !== 'string' && (stdin as { isTTY?: boolean }).isTTY === true) throw new UsageError('--data - reads JSON from a pipe');
+    text = await readStdin(stdin);
+  }
   else if (source.startsWith('@')) {
     const path = source.slice(1);
     try {

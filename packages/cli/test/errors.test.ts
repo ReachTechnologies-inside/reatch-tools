@@ -76,3 +76,32 @@ describe('errors', () => {
     expect(j.stdout()).toBe('');
   });
 });
+
+describe('review fixes: errors', () => {
+  it('reports a keychain failure as a configuration problem', async () => {
+    vi.stubEnv('REATCH_API_KEY', '');
+    const kc = { ...emptyKeychain(), get: async () => { throw new Error('secret rch_live_leak'); } };
+    const h = harness(undefined, { keychain: kc });
+    expect(await reatch(h, 'emails', 'get', 'em_1')).toBe(2);
+    expect(h.stderr()).toContain('keychain');
+    expect(h.stderr()).not.toContain('No API key');
+    expect(h.stderr()).not.toContain('rch_live_leak');
+    expect(h.seen).toHaveLength(0);
+  });
+
+  it('refuses a binary download to a terminal before any request', async () => {
+    const h = harness(undefined, { isTTY: true });
+    expect(await reatch(h, 'privacy', 'exports', 'download', 'ex_1')).toBe(2);
+    expect(h.seen).toHaveLength(0);
+    expect(h.stdout()).toBe('');
+  });
+
+  it('a bare group with --json is a usage error', async () => {
+    const h = harness();
+    expect(await reatch(h, 'emails', '--json')).toBe(2);
+    expect(h.stdout()).toBe('');
+    expect(JSON.parse(h.stderr()).error.class).toBe('UsageError');
+    const plain = harness();
+    expect(await reatch(plain, 'emails')).toBe(0);
+  });
+});

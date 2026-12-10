@@ -13,7 +13,7 @@ import {
   type ToolDeps,
   type ToolOperation,
 } from '@reatch/tools-core';
-import { parseOptions, parseRetries, parseSeconds, readData, splitWords, type OptionSpec, type ParsedValues } from './args.ts';
+import { GLOBAL_FLAGS, VALUE_GLOBALS, parseOptions, parseRetries, parseSeconds, readData, splitWords, type OptionSpec, type ParsedValues } from './args.ts';
 import { helpGroup, helpRoot, positionalName, tree, commandWords, type Node } from './commands.ts';
 import { flagsFor, flagValue, type FlagSpec } from './flags.ts';
 import { humanError, humanItems, humanOutput, jsonOutput } from './output.ts';
@@ -40,8 +40,6 @@ interface Outcome {
   stderr: string;
 }
 
-const VALUE_GLOBALS = ['--api-key', '--base-url', '--max-retries', '--timeout'];
-const GLOBAL_FLAGS = ['--json', '--meta', '--no-color', '--help', '-h', '--version'];
 const HELP_HINT = 'Run `reatch help` to list the commands.';
 const ENV_HINT = 'No API key. Set REATCH_API_KEY, run `reatch login`, or pass --api-key.';
 
@@ -101,8 +99,9 @@ async function resolveKey(flagKey: string | undefined, env: Record<string, strin
   let stored: string | null = null;
   try {
     stored = await keychain.get();
-  } catch {
-    stored = null;
+  } catch (error) {
+    const kind = error instanceof Error ? error.name : 'error';
+    throw new UsageError(`Could not read the stored key from the keychain (${kind}). Set REATCH_API_KEY instead, or pass --api-key.`);
   }
   if (stored !== null && stored !== '') return stored;
   throw new UsageError(ENV_HINT);
@@ -118,6 +117,12 @@ async function runLeaf(words: string[], op: ToolOperation, rest: string[], deps:
     throw new UsageError(`Missing ${op.pathParams.slice(positionals.length).map(positionalName).join(' ')}. Usage: ${usage}`);
   }
   if (positionals.length > op.pathParams.length) throw new UsageError(`Unexpected argument "${positionals[op.pathParams.length]}". Usage: ${usage}`);
+
+  const all = values.all === true;
+  if (all && values['idempotency-key'] !== undefined) throw new UsageError('--idempotency-key cannot be used with --all');
+  if (op.response === 'binary' && deps.stdout.isTTY === true) {
+    throw new UsageError('Refusing to write binary data to a terminal. Redirect the output to a file.');
+  }
 
   const config: ToolConfig = {};
   const baseUrl = asString(values['base-url']);
@@ -137,7 +142,6 @@ async function runLeaf(words: string[], op: ToolOperation, rest: string[], deps:
     input[param] = positionals[i];
   });
 
-  const all = values.all === true;
   const maxItemsRaw = asString(values['max-items']);
   if (maxItemsRaw !== undefined && !all) throw new UsageError('--max-items needs --all');
   let maxItems: number | undefined;
@@ -193,6 +197,9 @@ async function dispatch(argv: string[], deps: CliDeps, env: Record<string, strin
     else if (!wantsHelp && !GLOBAL_FLAGS.includes(token) && !VALUE_GLOBALS.some((g) => token.startsWith(`${g}=`))) {
       throw new UsageError(`Unknown flag: ${token}. ${HELP_HINT}`);
     }
+  }
+  if (words.length > 0 && !wantsHelp && argv.includes('--json')) {
+    throw new UsageError(`Missing command after "${words.join(' ')}". ${HELP_HINT}`);
   }
   return { stdout: words.length === 0 ? helpRoot() : helpGroup(words, node), stderr: '' };
 }

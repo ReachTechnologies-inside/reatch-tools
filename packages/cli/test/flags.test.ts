@@ -115,3 +115,37 @@ describe('flags', () => {
     expect(operations.length).toBe(54);
   });
 });
+
+describe('review fixes: flags', () => {
+  it('flag replaces --data for arrays and booleans', async () => {
+    const h = harness();
+    await reatch(h, 'emails', 'send', '--data', '{"to":["a@b.c"]}', '--to', 'x@y.z');
+    expect(JSON.parse(h.seen[0]?.body ?? '').to).toEqual(['x@y.z']);
+    await reatch(h, 'privacy', 'erasures', 'create', '--data', '{"email":"a@b.c","keep_suppression":true}', '--no-keep-suppression');
+    expect(JSON.parse(h.seen[1]?.body ?? '').keep_suppression).toBe(false);
+  });
+
+  it('refuses meaningless negated and positive forms', async () => {
+    for (const flag of ['--color', '--no-json', '--no-meta', '--no-all', '--no-help', '--no-status', '--no-limit']) {
+      const h = harness();
+      expect(await reatch(h, 'emails', 'list', flag), flag).toBe(2);
+      expect(h.seen).toHaveLength(0);
+    }
+    const ok = harness();
+    expect(await reatch(ok, 'emails', 'list', '--no-color')).toBe(0);
+  });
+
+  it('refuses --data - on a terminal', async () => {
+    const h = harness(undefined, { stdin: '' });
+    h.deps.stdin = Object.assign(Object.create(null), { isTTY: true }) as unknown as NodeJS.ReadableStream;
+    expect(await reatch(h, 'api-keys', 'create', '--data', '-')).toBe(2);
+    expect(h.stderr()).toContain('reads JSON from a pipe');
+    expect(h.seen).toHaveLength(0);
+  });
+
+  it('refuses --all with --idempotency-key', async () => {
+    const h = harness();
+    expect(await reatch(h, 'emails', 'search', '--all', '--idempotency-key', 'k')).toBe(2);
+    expect(h.seen).toHaveLength(0);
+  });
+});

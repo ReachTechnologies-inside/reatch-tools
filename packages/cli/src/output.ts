@@ -10,12 +10,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** Collapses whitespace and drops control characters (C0, DEL, C1, so no escape sequence) from API text shown to a person. */
+export function clean(text: string): string {
+  return text.replace(/\s+/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f]/g, '');
+}
+
 function cell(value: unknown): string {
   if (value === null || value === undefined) return '-';
-  if (typeof value === 'string') return value.replace(/\s+/g, ' ');
-  if (Array.isArray(value) && value.every((v) => typeof v !== 'object' || v === null)) return value.map((v) => String(v)).join(', ');
-  if (typeof value === 'object') return JSON.stringify(value);
-  return String(value);
+  if (typeof value === 'string') return clean(value);
+  if (Array.isArray(value) && value.every((v) => typeof v !== 'object' || v === null)) return clean(value.map((v) => String(v)).join(', '));
+  if (typeof value === 'object') return clean(JSON.stringify(value));
+  return clean(String(value));
 }
 
 /** An object as a two-column key/value table; nested values are compact JSON. */
@@ -25,8 +30,8 @@ export function keyValueTable(data: Record<string, unknown>, color: boolean): st
   return keys
     .map((key) => {
       const value = data[key];
-      const text = typeof value === 'string' ? value : value === null || value === undefined ? '-' : JSON.stringify(value);
-      return `${BOLD(key, color)}${' '.repeat(width - key.length + 2)}${text}`;
+      const text = clean(typeof value === 'string' ? value : value === null || value === undefined ? '-' : JSON.stringify(value));
+      return `${BOLD(clean(key), color)}${' '.repeat(width - key.length + 2)}${text}`;
     })
     .join('\n');
 }
@@ -59,7 +64,7 @@ export function humanOutput(op: ToolOperation, data: unknown, color: boolean): s
     }
     return `${text}\n`;
   }
-  return `${typeof data === 'string' ? data : JSON.stringify(data)}\n`;
+  return `${clean(typeof data === 'string' ? data : JSON.stringify(data))}\n`;
 }
 
 /** The human rendering of the items collected with `--all`. */
@@ -76,5 +81,5 @@ export function jsonOutput(data: unknown, meta: CallMeta | null): string {
 export function humanError(error: { message: string; type: string | null; code: string | null; request_id: string | null }, color: boolean): string {
   const parts = [error.type, error.code, error.request_id === null ? null : `request ${error.request_id}`].filter((p): p is string => p !== null);
   const label = color ? '\u001b[31mError:\u001b[39m' : 'Error:';
-  return `${label} ${error.message}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}\n`;
+  return `${label} ${clean(error.message)}${parts.length > 0 ? ` (${clean(parts.join(', '))})` : ''}\n`;
 }
