@@ -1,0 +1,27 @@
+{
+  "name": "reatch-tools",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The reatch CLI and the local MCP server, built on the reatch SDK.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "workspaces": ["packages/core", "packages/cli", "packages/mcp"],
+  "scripts": {
+    "gen": "node scripts/gen.mjs",
+    "gen:check": "node scripts/gen.mjs && git diff --exit-code packages/core/src/generated",
+    "pin-openapi": "node scripts/pin-openapi.mjs",
+    "vendor-sdk": "node scripts/vendor-sdk.mjs",
+    "build": "echo 'build: nothing to build until the CLI and MCP packages have tsup configs'",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "coverage": "echo 'coverage: placeholder until scripts/coverage.mjs exists'"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "tsup": "8.5.1",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  },
+  "allowScripts": { "esbuild@0.27.7": true, "fsevents": false }
+}
