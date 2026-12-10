@@ -76,6 +76,19 @@ describe('binary and credential conveniences', () => {
     expect(h.out.join('')).toBe(Buffer.from([1, 2, 3]).toString('utf8'));
   });
 
+  it('puts the metadata of a download on stderr as JSON with --json --meta', async () => {
+    const respond = () => new Response('a,b\n', { status: 200, headers: { 'content-type': 'text/csv', 'reatch-request-id': 'req_dl' } });
+    const h = harness(respond);
+    expect(await reatch(h, 'privacy', 'exports', 'download', 'exp_1', '--output', '-', '--json', '--meta')).toBe(0);
+    expect(h.stdout()).toBe('a,b\n');
+    expect(JSON.parse(h.stderr())).toEqual({ meta: { status: 200, request_id: 'req_dl', idempotent_replayed: false } });
+    const { dir } = files();
+    const f = harness(respond);
+    expect(await reatch(f, 'privacy', 'exports', 'download', 'exp_1', '--output', join(dir, 'o.csv'), '--json', '--meta')).toBe(0);
+    expect(f.stdout()).toBe('');
+    expect(JSON.parse(f.stderr()).meta.request_id).toBe('req_dl');
+  });
+
   it('keeps the saved note off stdout with --json', async () => {
     const { dir } = files();
     const h = harness(() => new Response(new Uint8Array([1]), { status: 200, headers: { 'content-type': 'application/zip' } }));

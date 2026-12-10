@@ -126,6 +126,10 @@ async function runLeaf(words: string[], op: ToolOperation, rest: string[], deps:
       text = asJson ? jsonOutput(data, values.meta === true ? meta : null) : humanOutput(op, data, useColor);
     }
   }
+  if (values.meta === true && asJson && data instanceof Uint8Array) {
+    // stdout is the file (or nothing, with --output <path>): the metadata goes to stderr as JSON instead.
+    return { stdout: text, stderr: `${JSON.stringify({ meta }, null, 2)}\n` };
+  }
   const stderr = values.meta === true && !asJson && meta.request_id !== null ? `request ${meta.request_id}\n` : '';
   return { stdout: text, stderr: saved + stderr };
 }

@@ -44,6 +44,16 @@ describe('errors', () => {
     expect(h.seen).toHaveLength(0);
   });
 
+  it('reports a missing key as the SDK ConfigurationError, like the SDKs', async () => {
+    vi.stubEnv('REATCH_API_KEY', '');
+    const h = harness(undefined, { keychain: emptyKeychain() });
+    expect(await reatch(h, 'domains', 'list', '--json')).toBe(2);
+    const { error } = JSON.parse(h.stderr());
+    expect(error.class).toBe('ConfigurationError');
+    expect(error.message).toContain('REATCH_API_KEY');
+    expect(h.seen).toHaveLength(0);
+  });
+
   it('falls back to the keychain, below flag and environment', async () => {
     vi.stubEnv('REATCH_API_KEY', '');
     const kc = harness(undefined, { keychain: emptyKeychain('rch_test_stored') });
@@ -87,6 +97,9 @@ describe('review fixes: errors', () => {
     expect(h.stderr()).not.toContain('No API key');
     expect(h.stderr()).not.toContain('rch_live_leak');
     expect(h.seen).toHaveLength(0);
+    const j = harness(undefined, { keychain: kc });
+    expect(await reatch(j, 'emails', 'get', 'em_1', '--json')).toBe(2);
+    expect(JSON.parse(j.stderr()).error.class).toBe('ConfigurationError');
   });
 
   it('refuses a binary download to a terminal before any request', async () => {
