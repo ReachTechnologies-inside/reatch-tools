@@ -1,0 +1,14 @@
+[
+  {
+    "id": "@reatch/mcp@0.1.0",
+    "name": "@reatch/mcp",
+    "version": "0.1.0",
+    "filename": "reatch-mcp-0.1.0.tgz",
+    "files": [
+      { "path": "dist/bin.js", "size": 80000, "mode": 493 },
+      { "path": "package.json", "size": 500, "mode": 420 }
+    ],
+    "entryCount": 2,
+    "bundled": []
+  }
+]

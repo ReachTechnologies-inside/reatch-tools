@@ -4,3 +4,5 @@ coverage/
 .superpowers/
 *.log
 .DS_Store
+dist-bin/
+*.bun-build

@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 re@ch
+#
+# Homebrew formula of the reatch command line, rendered for each release by scripts/render-formula.mjs
+# (release.yml) with the release's binary URLs and their sha256, then copied to the tap repository.
+class Reatch < Formula
+  desc "Command-line client for the re@ch email API"
+  homepage "https://reatch.eu"
+  version "{{VERSION}}"
+  license "MIT"
+
+  on_macos do
+    on_arm do
+      url "{{BASE_URL}}/reatch-darwin-arm64"
+      sha256 "{{SHA256_DARWIN_ARM64}}"
+    end
+    on_intel do
+      url "{{BASE_URL}}/reatch-darwin-x64"
+      sha256 "{{SHA256_DARWIN_X64}}"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "{{BASE_URL}}/reatch-linux-arm64"
+      sha256 "{{SHA256_LINUX_ARM64}}"
+    end
+    on_intel do
+      url "{{BASE_URL}}/reatch-linux-x64"
+      sha256 "{{SHA256_LINUX_X64}}"
+    end
+  end
+
+  def install
+    # The download is the bare executable, staged under its file name (reatch-<os>-<arch>).
+    bin.install Dir["reatch-*"].first => "reatch"
+    chmod 0755, bin/"reatch"
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/reatch --version")
+  end
+end

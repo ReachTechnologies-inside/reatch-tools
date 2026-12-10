@@ -1,0 +1,417 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 re@ch
+#
+# Releases of @reatch/cli and @reatch/mcp, off until beta (README "Releasing"). Each part has its own
+# switch, a repository variable; with neither set, every job is skipped:
+#
+#   RELEASE_ENABLED=true  release-please: creates the tag (cli-v<version>, mcp-v<version>) and GitHub
+#                         release of a merged release pull request, then opens or updates the next release
+#                         pull request from the conventional commits on main. Then, for a release that
+#                         lacks them, builds and attaches its assets: for the CLI the five standalone
+#                         binaries, the Homebrew formula (reatch.rb) and the CycloneDX SBOM; for the MCP
+#                         server its SBOM.
+#   PUBLISH_ENABLED=true  npm publish (with provenance) of a released version that is not on npm yet.
+#                         Needs RELEASE_ENABLED.
+#
+# Jobs. plan reads each package's version and says what is missing (assets, npm). build (contents: read)
+# checks out the release tag, never the newer HEAD of main, runs every check and the full conformance
+# suite there, and packs the npm tarball and the SBOM as workflow artifacts. binaries (binaries.yml) builds
+# and smoke-tests the executables from the CLI's tag; formula renders Formula/reatch.rb.template with
+# their sha256. attach (contents: write) checks out nothing and runs no project code: it uploads those
+# artifacts to the GitHub release. publish (id-token: write) checks out nothing and runs no project code
+# either: it downloads the tarball and publishes it, so no install script or test can mint the npm OIDC
+# token.
+#
+# Opening release pull requests needs the RELEASE_PLEASE_TOKEN secret, a token allowed to create pull
+# requests (the organisation does not let workflows open them with their own token). Publishing uses npm
+# trusted publishing (OIDC): no npm token is stored. Building needs the CONFORMANCE_READ_TOKEN secret
+# (read access to reatch-sdk-conformance); without it nothing is attached or published. npm refuses to
+# publish while package.json has "private": true, and build refuses a package with a file: dependency
+# (the vendored SDK tarball).
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  RELEASE_PLEASE: release-please@17.12.0
+  CONFORMANCE_REPO: ${{ github.repository_owner }}/reatch-sdk-conformance
+
+jobs:
+  release-please:
+    if: vars.RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # Reads release-please-config.json and .release-please-manifest.json from the repository.
+      - name: Tag and release a merged release pull request
+        env:
+          TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+        run: >-
+          npx --yes "$RELEASE_PLEASE" github-release --token "$TOKEN" --repo-url "$GITHUB_REPOSITORY"
+          --target-branch "$GITHUB_REF_NAME"
+          --config-file release-please-config.json --manifest-file .release-please-manifest.json
+
+      - name: Open or update the release pull request
+        env:
+          TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+        run: >-
+          npx --yes "$RELEASE_PLEASE" release-pr --token "$TOKEN" --repo-url "$GITHUB_REPOSITORY"
+          --target-branch "$GITHUB_REF_NAME"
+          --config-file release-please-config.json --manifest-file .release-please-manifest.json
+
+  # For each package: its version on main, whether that version has a GitHub release, whether the release
+  # lacks an asset, and whether it is still to be published on npm (only with PUBLISH_ENABLED).
+  plan:
+    needs: release-please
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
+      cli-assets: ${{ steps.plan.outputs.cli-assets }}
+      mcp-assets: ${{ steps.plan.outputs.mcp-assets }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            packages/cli/package.json
+            packages/mcp/package.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: What to build, attach and publish
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_ENABLED: ${{ vars.PUBLISH_ENABLED }}
+        run: |
+          plan='{}'
+          for tool in cli mcp; do
+            version=$(node -p "require('./packages/$tool/package.json').version")
+            tag="$tool-v$version"
+            released=false assets=false publish=false
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/assets" 2> /dev/null; then
+              released=true
+              if [ "$tool" = cli ]; then
+                expected="reatch-darwin-arm64 reatch-darwin-x64 reatch-linux-x64 reatch-linux-arm64 reatch-windows-x64.exe reatch.rb reatch-cli-$version.cdx.json"
+              else
+                expected="reatch-mcp-$version.cdx.json"
+              fi
+              for name in $expected; do
+                grep -qxF "$name" "$RUNNER_TEMP/assets" || assets=true
+              done
+              if [ "$PUBLISH_ENABLED" = true ] && [ -z "$(npm view "@reatch/$tool@$version" version 2> /dev/null)" ]; then
+                publish=true
+              fi
+            fi
+            echo "::notice::@reatch/$tool $version: released=$released, assets to attach=$assets, to publish=$publish."
+            plan=$(PLAN="$plan" node -e "
+              const plan = JSON.parse(process.env.PLAN);
+              const [tool, version, tag, released, assets, publish] = process.argv.slice(1);
+              plan[tool] = { version, tag, released: released === 'true', assets: assets === 'true', publish: publish === 'true' };
+              console.log(JSON.stringify(plan));" "$tool" "$version" "$tag" "$released" "$assets" "$publish")
+          done
+          {
+            echo "plan=$plan"
+            echo "build=$(PLAN="$plan" node -p "JSON.stringify(Object.entries(JSON.parse(process.env.PLAN)).filter(([, p]) => p.assets || p.publish).map(([t]) => t))")"
+            echo "publish=$(PLAN="$plan" node -p "JSON.stringify(Object.entries(JSON.parse(process.env.PLAN)).filter(([, p]) => p.publish).map(([t]) => t))")"
+            echo "cli-assets=$(PLAN="$plan" node -p "JSON.parse(process.env.PLAN).cli.assets")"
+            echo "mcp-assets=$(PLAN="$plan" node -p "JSON.parse(process.env.PLAN).mcp.assets")"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.build != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: ${{ fromJSON(needs.plan.outputs.build) }}
+    env:
+      TOOL: ${{ matrix.tool }}
+      VERSION: ${{ fromJSON(needs.plan.outputs.plan)[matrix.tool].version }}
+      TAG: ${{ fromJSON(needs.plan.outputs.plan)[matrix.tool].tag }}
+      PUBLISH: ${{ fromJSON(needs.plan.outputs.plan)[matrix.tool].publish }}
+      REATCH_CONFORMANCE_DIR: ${{ github.workspace }}/reatch-sdk-conformance
+    defaults:
+      run:
+        working-directory: reatch-tools
+    steps:
+      # Everything runs on the released commit: the tag release-please created for this version, not
+      # main's HEAD, which may already hold later commits under the same version.
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          path: reatch-tools
+          persist-credentials: false
+
+      - name: Released commit
+        run: |
+          tagged=$(node -p "require('./packages/$TOOL/package.json').version")
+          if [ "$tagged" != "$VERSION" ]; then
+            echo "::error::the tag $TAG holds @reatch/$TOOL $tagged, not $VERSION."
+            exit 1
+          fi
+          echo "::notice::building @reatch/$TOOL $VERSION from $TAG ($(git rev-parse HEAD))."
+
+      # Fails early; the publish job checks the packed package.json again.
+      - name: Package is publishable
+        if: env.PUBLISH == 'true'
+        run: |
+          node -e "
+            const pkg = require('./packages/' + process.env.TOOL + '/package.json');
+            if (pkg.private) { console.log('::error::packages/' + process.env.TOOL + '/package.json has \"private\": true; remove it to publish (README, Releasing).'); process.exit(1); }
+            const local = Object.entries(pkg.dependencies ?? {}).filter(([, spec]) => /^(file|link):/.test(spec));
+            if (local.length > 0) { console.log('::error::' + local.map(([n, s]) => n + '@' + s).join(', ') + ': switch to the npm release before publishing (README, Releasing).'); process.exit(1); }"
+
+      # Nothing is attached or published without the conformance suite passing on this commit.
+      - name: Conformance token
+        env:
+          CONFORMANCE_READ_TOKEN: ${{ secrets.CONFORMANCE_READ_TOKEN }}
+        run: |
+          if [ -z "$CONFORMANCE_READ_TOKEN" ]; then
+            echo "::error::CONFORMANCE_READ_TOKEN is not set: the conformance suite cannot run, so nothing is attached or published."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # The same npm as the publish job, so the packed tarball is what it would have packed.
+      - name: npm 11.19.0
+        run: npm install --global npm@11.19.0
+
+      - name: Install
+        run: npm ci
+
+      # The checks of ci.yml.
+      - name: Checks
+        run: |
+          npm run gen:check
+          npm run typecheck
+          npm test
+          npm run build
+          node scripts/check-pack.mjs
+          node scripts/check-readme.mjs
+
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.CONFORMANCE_REPO }}
+          token: ${{ secrets.CONFORMANCE_READ_TOKEN }}
+          path: reatch-sdk-conformance
+          persist-credentials: false
+
+      # Builds dist/ (the reatch-conformance command).
+      - name: Install the conformance suite
+        working-directory: reatch-sdk-conformance
+        run: npm ci
+
+      - name: Conformance and coverage
+        run: |
+          npm run "conformance:$TOOL"
+          npm run coverage -- --tool "$TOOL"
+          if [ "$TOOL" = mcp ]; then npm run conformance:mcp:check-na; fi
+
+      - name: Pack and SBOM
+        run: |
+          mkdir -p "$RUNNER_TEMP/package" "$RUNNER_TEMP/sbom"
+          npm pack -w "@reatch/$TOOL" --pack-destination "$RUNNER_TEMP/package"
+          test -f "$RUNNER_TEMP/package/reatch-$TOOL-$VERSION.tgz"
+          npm sbom -w "@reatch/$TOOL" --omit dev --sbom-format cyclonedx > "$RUNNER_TEMP/sbom/reatch-$TOOL-$VERSION.cdx.json"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-${{ matrix.tool }}
+          path: ${{ runner.temp }}/package/reatch-${{ matrix.tool }}-${{ env.VERSION }}.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sbom-${{ matrix.tool }}
+          path: ${{ runner.temp }}/sbom/reatch-${{ matrix.tool }}-${{ env.VERSION }}.cdx.json
+          if-no-files-found: error
+          retention-days: 1
+
+  binaries:
+    needs: plan
+    if: needs.plan.outputs.cli-assets == 'true'
+    uses: ./.github/workflows/binaries.yml
+    with:
+      ref: refs/tags/${{ fromJSON(needs.plan.outputs.plan).cli.tag }}
+      retention-days: 1
+
+  # Runs only render-formula.mjs (no install) from the CLI's tag, with contents: read.
+  formula:
+    needs: [plan, binaries]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ fromJSON(needs.plan.outputs.plan).cli.version }}
+      TAG: ${{ fromJSON(needs.plan.outputs.plan).cli.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          sparse-checkout: |
+            scripts/render-formula.mjs
+            Formula/reatch.rb.template
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: reatch-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/binaries
+
+      - name: Render the formula
+        run: >-
+          node scripts/render-formula.mjs --version "$VERSION"
+          --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          --binaries "$RUNNER_TEMP/binaries" --output "$RUNNER_TEMP/reatch.rb"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: homebrew-formula
+          path: ${{ runner.temp }}/reatch.rb
+          if-no-files-found: error
+          retention-days: 90
+
+  # Holds contents: write, so it checks out nothing and runs no project code: it uploads the artifacts of
+  # build, binaries and formula to the GitHub releases. Runs when every job it needs succeeded or was
+  # skipped (an MCP-only release builds no binaries).
+  attach:
+    needs: [plan, build, binaries, formula]
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure')
+      && (needs.plan.outputs.cli-assets == 'true' || needs.plan.outputs.mcp-assets == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # upload release assets
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: ${{ runner.temp }}/artifacts
+
+      - name: Attach the CLI assets
+        if: needs.plan.outputs.cli-assets == 'true'
+        env:
+          VERSION: ${{ fromJSON(needs.plan.outputs.plan).cli.version }}
+          TAG: ${{ fromJSON(needs.plan.outputs.plan).cli.tag }}
+        run: |
+          a="$RUNNER_TEMP/artifacts"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            "$a/reatch-darwin-arm64/reatch-darwin-arm64" \
+            "$a/reatch-darwin-x64/reatch-darwin-x64" \
+            "$a/reatch-linux-x64/reatch-linux-x64" \
+            "$a/reatch-linux-arm64/reatch-linux-arm64" \
+            "$a/reatch-windows-x64.exe/reatch-windows-x64.exe" \
+            "$a/homebrew-formula/reatch.rb" \
+            "$a/sbom-cli/reatch-cli-$VERSION.cdx.json"
+
+      - name: Attach the MCP server assets
+        if: needs.plan.outputs.mcp-assets == 'true'
+        env:
+          VERSION: ${{ fromJSON(needs.plan.outputs.plan).mcp.version }}
+          TAG: ${{ fromJSON(needs.plan.outputs.plan).mcp.tag }}
+        run: |
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            "$RUNNER_TEMP/artifacts/sbom-mcp/reatch-mcp-$VERSION.cdx.json"
+
+  # Holds id-token: write, so it checks out nothing and runs no project code (no npm ci, no npm scripts:
+  # npm publish of a tarball runs none).
+  publish:
+    needs: [plan, build]
+    if: needs.plan.outputs.publish != '[]' && vars.PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and provenance
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: ${{ fromJSON(needs.plan.outputs.publish) }}
+    env:
+      TOOL: ${{ matrix.tool }}
+      VERSION: ${{ fromJSON(needs.plan.outputs.plan)[matrix.tool].version }}
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: npm 11.19.0
+        run: npm install --global npm@11.19.0
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: npm-${{ matrix.tool }}
+          path: ${{ runner.temp }}/package
+
+      - name: Package to publish
+        run: |
+          tarball="$RUNNER_TEMP/package/reatch-$TOOL-$VERSION.tgz"
+          if [ "$(find "$RUNNER_TEMP/package" -type f | wc -l)" -ne 1 ] || [ ! -f "$tarball" ]; then
+            echo "::error::the npm-$TOOL artifact must hold exactly reatch-$TOOL-$VERSION.tgz."
+            exit 1
+          fi
+          tar -xzOf "$tarball" package/package.json | node -e "
+            const pkg = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+            const name = '@reatch/' + process.env.TOOL;
+            if (pkg.name !== name || pkg.version !== process.env.VERSION) {
+              console.log('::error::the tarball holds ' + pkg.name + '@' + pkg.version + ', not ' + name + '@' + process.env.VERSION + '.');
+              process.exit(1);
+            }
+            if (pkg.private) {
+              console.log('::error::the packed package.json has \"private\": true; remove it to publish (README, Releasing).');
+              process.exit(1);
+            }
+            const local = Object.entries(pkg.dependencies ?? {}).filter(([, spec]) => /^(file|link):/.test(spec));
+            if (local.length > 0) {
+              console.log('::error::the packed package.json depends on ' + local.map(([n, s]) => n + '@' + s).join(', ') + ' (README, Releasing).');
+              process.exit(1);
+            }"
+
+      - name: Publish
+        run: npm publish "$RUNNER_TEMP/package/reatch-$TOOL-$VERSION.tgz" --provenance --access public --ignore-scripts

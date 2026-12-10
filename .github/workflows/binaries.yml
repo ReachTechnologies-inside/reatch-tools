@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 re@ch
+#
+# The standalone `reatch` executables (design §8), called by ci.yml (pushes to main) and release.yml (a
+# CLI release, with `ref` set to its tag). Each platform builds on its own runner: npm ci installs the
+# keychain module's binding for that platform (@napi-rs/keyring-<napi>), the CLI is built with tsup, and
+# Bun's compiler bundles it with the Bun runtime and the embedded binding into one executable. Bun is
+# downloaded from its release, pinned by version and checksum (no third-party setup action).
+#
+# Smoke test (scripts/smoke-binary.mjs, against a fake API on 127.0.0.1): `--version`, `help`, one API
+# call, the binding embedded in the executable, and the keychain: a login/whoami/logout round trip on
+# macOS (a dedicated unlocked keychain) and Windows (Credential Manager); on Linux, whose runners have no
+# Secret Service, `login` must refuse with exit 2, and a round trip under a throwaway gnome-keyring runs
+# as evidence without failing the job.
+#
+# Every platform below embeds the keychain module. A platform that cannot is removed from this matrix
+# and from the formula, and listed in packages/cli/README.md ("Standalone binaries"), as design §8 asks.
+#
+# Each executable is uploaded as a workflow artifact named after itself (reatch-<target>[.exe]).
+name: binaries
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: The ref to build (default the ref of the calling run).
+        type: string
+        default: ''
+      retention-days:
+        description: How long the artifacts are kept.
+        type: number
+        default: 14
+
+permissions:
+  contents: read
+
+jobs:
+  binary:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            runner: macos-15
+            napi: darwin-arm64
+            keychain: round-trip
+            bun: bun-darwin-aarch64
+            bun-sha256: d8b96221828ad6f97ac7ac0ab7e95872341af763001e8803e8267652c2652620
+          - target: darwin-x64
+            runner: macos-15-intel
+            napi: darwin-x64
+            keychain: round-trip
+            bun: bun-darwin-x64-baseline
+            bun-sha256: 3e35ad6f53971a9834bf9e6786e2adf72b5f1921cc9a9c5fde073d2972944076
+          # No Secret Service on Linux runners: the smoke test checks that `login` refuses (exit 2).
+          - target: linux-x64
+            runner: ubuntu-24.04
+            napi: linux-x64-gnu
+            keychain: absent
+            bun: bun-linux-x64-baseline
+            bun-sha256: a063908ae08b7852ca10939bbdc6ceed3ddabce8fb9402dce83d65d73b36e6c7
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+            napi: linux-arm64-gnu
+            keychain: absent
+            bun: bun-linux-aarch64
+            bun-sha256: a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b
+          - target: windows-x64
+            runner: windows-2025
+            napi: win32-x64-msvc
+            keychain: round-trip
+            bun: bun-windows-x64-baseline
+            bun-sha256: 538f9c846355d9e847b2671bc00c47da4229a0befb24df3282b739770f3b475f
+    env:
+      BUN_VERSION: 1.3.14
+      ASSET: reatch-${{ matrix.target }}${{ startsWith(matrix.target, 'windows') && '.exe' || '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install Bun ${{ env.BUN_VERSION }}
+        env:
+          BUN_ZIP: ${{ matrix.bun }}
+          BUN_SHA256: ${{ matrix.bun-sha256 }}
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bun.zip" "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/$BUN_ZIP.zip"
+          node -e "
+            const hash = require('crypto').createHash('sha256').update(require('fs').readFileSync(process.argv[1])).digest('hex');
+            if (hash !== process.env.BUN_SHA256) {
+              console.log('::error::' + process.env.BUN_ZIP + '.zip has sha256 ' + hash + ', expected ' + process.env.BUN_SHA256 + '.');
+              process.exit(1);
+            }" "$RUNNER_TEMP/bun.zip"
+          unzip -q -j "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP/bun-bin"
+          echo "$RUNNER_TEMP/bun-bin" >> "$GITHUB_PATH"
+
+      - name: Bun version
+        run: bun --version
+
+      - name: Install
+        run: npm ci
+
+      - name: Build the CLI
+        run: npm run build -w @reatch/cli
+
+      - name: Compile ${{ env.ASSET }}
+        run: bun build --compile packages/cli/dist/bin.js --outfile "dist-bin/$ASSET"
+
+      # A dedicated, unlocked default keychain: the round trip never depends on the runner's login keychain.
+      - name: Test keychain (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          security create-keychain -p smoke smoke.keychain
+          security set-keychain-settings smoke.keychain
+          security unlock-keychain -p smoke smoke.keychain
+          # The current search list, one path per word (the runner's paths hold no spaces), after smoke.keychain.
+          existing=$(security list-keychains -d user | tr -d '"')
+          # shellcheck disable=SC2086
+          security list-keychains -d user -s smoke.keychain $existing
+          security default-keychain -d user -s smoke.keychain
+
+      - name: Smoke test
+        env:
+          NAPI: ${{ matrix.napi }}
+          KEYCHAIN: ${{ matrix.keychain }}
+        run: node scripts/smoke-binary.mjs --bin "dist-bin/$ASSET" --napi "$NAPI" --keychain "$KEYCHAIN"
+
+      # Evidence that the embedded binding works against a real Secret Service; does not fail the job.
+      - name: Secret Service round trip (Linux, non-blocking)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        env:
+          NAPI: ${{ matrix.napi }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends dbus gnome-keyring
+          dbus-run-session -- sh -c '
+            printf smoke | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            node scripts/smoke-binary.mjs --bin "dist-bin/$ASSET" --napi "$NAPI" --keychain round-trip'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.ASSET }}
+          path: dist-bin/${{ env.ASSET }}
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}

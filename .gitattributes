@@ -1,2 +1,3 @@
 packages/core/src/generated/** linguist-generated=true
 openapi/openapi.json linguist-generated=true
+test/fixtures/scripts/binaries/** -text

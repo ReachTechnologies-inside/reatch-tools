@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.12.0/schemas/config.json",
+  "release-type": "node",
+  "include-component-in-tag": true,
+  "include-v-in-tag": true,
+  "bump-minor-pre-major": true,
+  "separate-pull-requests": false,
+  "packages": {
+    "packages/cli": {
+      "component": "cli",
+      "package-name": "@reatch/cli",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "packages/mcp": {
+      "component": "mcp",
+      "package-name": "@reatch/mcp",
+      "changelog-path": "CHANGELOG.md"
+    }
+  }
+}
