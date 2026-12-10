@@ -2,12 +2,27 @@
   "name": "@reatch/mcp",
   "version": "0.1.0",
   "private": true,
+  "description": "The local re@ch MCP server.",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.4"
   },
+  "bin": {
+    "reatch-mcp": "dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run"
+  },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "reatch": "file:../../vendor/reatch-0.1.0-9298c4b.tgz"
+  },
+  "devDependencies": {
+    "@reatch/tools-core": "0.0.0"
   }
 }

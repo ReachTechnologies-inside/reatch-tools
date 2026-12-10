@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 re@ch
 //
-// The built `reatch` as a real process (design §7.1): `beforeAll` runs `npm run build`, so the test always
-// runs the bundle the sources make today, then each case spawns `node packages/cli/dist/bin.js` against a
+// The built `reatch` as a real process (design §7.1): `beforeAll` builds the CLI (only it, so it never
+// races the MCP stdio test's build), so the test always runs the bundle the sources make today, then each case spawns `node packages/cli/dist/bin.js` against a
 // fake API on 127.0.0.1 (`node:http`), named through REATCH_BASE_URL. No other host is reached.
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -33,7 +33,7 @@ function answer(req: IncomingMessage): { status: number; body: unknown } {
 }
 
 beforeAll(async () => {
-  const build = spawnSync('npm', ['run', 'build'], { cwd: ROOT, encoding: 'utf8', shell: process.platform === 'win32' });
+  const build = spawnSync('npm', ['run', 'build', '-w', '@reatch/cli'], { cwd: ROOT, encoding: 'utf8', shell: process.platform === 'win32' });
   if (build.status !== 0) throw new Error(`npm run build failed:\n${build.stdout}\n${build.stderr}`);
 
   server = createServer((req, res) => {
