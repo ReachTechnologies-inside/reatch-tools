@@ -58,7 +58,7 @@ describe('tool calls', () => {
     expect(result.isError).toBe(true);
     expect((result.structuredContent as { error: { class: string; message: string } }).error).toMatchObject({ class: 'UsageError', status: null });
     expect((result.structuredContent as { error: { message: string } }).error.message).toContain('--allow-destructive');
-    expect(result._meta).toBeUndefined();
+    expect(result._meta).toEqual({ reatch: { status: null, request_id: null, idempotent_replayed: false } });
     expect(seen).toHaveLength(0);
 
     const retention = await call('update_retention_policy', { content_days: 1 });
@@ -78,6 +78,7 @@ describe('tool calls', () => {
     const result = await call('no_such_tool');
     expect(result.isError).toBe(true);
     expect(result.content).toEqual([{ type: 'text', text: 'UsageError: Unknown tool: no_such_tool' }]);
+    expect(result._meta).toEqual({ reatch: { status: null, request_id: null, idempotent_replayed: false } });
     expect(seen).toHaveLength(0);
   });
 
@@ -85,6 +86,7 @@ describe('tool calls', () => {
     const { call, seen } = await connect();
     const bad = await call('send_email', { from: 'a@example.org', to: 'b@example.org', subject: 'x', idempotency_key: 5 });
     expect((bad.structuredContent as { error: { class: string } }).error.class).toBe('UsageError');
+    expect(bad._meta).toEqual({ reatch: { status: null, request_id: null, idempotent_replayed: false } });
     const missing = await call('get_email', {});
     expect(missing.isError).toBe(true);
     expect((missing.structuredContent as { error: { class: string; message: string } }).error).toMatchObject({ class: 'UsageError', message: 'Missing path parameter: id' });
@@ -115,14 +117,14 @@ describe('tool calls', () => {
     expect(result.content).toEqual([{ type: 'text', text: JSON.stringify({ data: [1, 2] }) }]);
   });
 
-  it('turns a network failure into a ConnectionError result without _meta', async () => {
+  it('turns a network failure into a ConnectionError result with an empty _meta', async () => {
     const { call } = await connect({}, () => {
       throw new TypeError('fetch failed');
     });
     const result = await call('get_usage');
     expect(result.isError).toBe(true);
     expect((result.structuredContent as { error: { class: string; status: unknown } }).error).toMatchObject({ class: 'ConnectionError', status: null });
-    expect(result._meta).toBeUndefined();
+    expect(result._meta).toEqual({ reatch: { status: null, request_id: null, idempotent_replayed: false } });
   });
 
   it('missing key: the server starts, says so once on stderr, and every call is a ConfigurationError without a request', async () => {
@@ -135,7 +137,7 @@ describe('tool calls', () => {
       const error = (result.structuredContent as { error: { class: string; message: string } }).error;
       expect(error.class).toBe('ConfigurationError');
       expect(error.message).toContain('REATCH_API_KEY');
-      expect(result._meta).toBeUndefined();
+      expect(result._meta).toEqual({ reatch: { status: null, request_id: null, idempotent_replayed: false } });
     }
     expect(seen).toHaveLength(0);
     expect(stderr).toHaveLength(1);

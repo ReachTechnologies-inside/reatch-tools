@@ -43,16 +43,19 @@ function metaOf(meta: CallMeta): CallToolResult['_meta'] {
   return { reatch: { status: meta.status, request_id: meta.request_id, idempotent_replayed: meta.idempotent_replayed } };
 }
 
-function failure(error: unknown): CallToolResult {
+/**
+ * An error result: the error JSON (under the content rule too, in case `details` ever echo a resource),
+ * a one-line text, and `_meta.reatch` as on every result (`null`s and `false` when no answer came).
+ */
+function failure(error: unknown, includeContent: boolean): CallToolResult {
   const body = errorJson(error);
   const { status, request_id: requestId } = body.error;
-  const result: CallToolResult = {
+  return {
     isError: true,
-    structuredContent: body as unknown as Record<string, unknown>,
+    structuredContent: (includeContent ? body : stripContent(body)) as Record<string, unknown>,
     content: [{ type: 'text', text: `${body.error.class}: ${body.error.message}`.replace(/\s*[\r\n]+\s*/g, ' ') }],
+    _meta: { reatch: { status, request_id: requestId, idempotent_replayed: false } },
   };
-  if (status !== null || requestId !== null) result._meta = { reatch: { status, request_id: requestId, idempotent_replayed: false } };
-  return result;
 }
 
 /**
@@ -105,7 +108,7 @@ export function createServer(options: McpOptions, deps: McpDeps = {}): Server {
       const structured = isRecord(shown) ? shown : { data: shown ?? null };
       return { structuredContent: structured, content: [{ type: 'text', text: JSON.stringify(structured) }], _meta: metaOf(meta) };
     } catch (error) {
-      return failure(error);
+      return failure(error, options.includeContent);
     }
   });
 

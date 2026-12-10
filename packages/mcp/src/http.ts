@@ -28,10 +28,10 @@ function refuse(res: ServerResponse, status: number, message: string, headers: R
   res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message }, id: null }));
 }
 
-/** Constant-time comparison; a different length is refused without comparing. */
+/** The scheme is matched case-insensitively (RFC 7235); the token in constant time, a different length refused without comparing. */
 function tokenMatches(header: string | undefined, expected: Buffer): boolean {
-  if (header === undefined || !header.startsWith('Bearer ')) return false;
-  const given = Buffer.from(header.slice('Bearer '.length), 'utf8');
+  if (header === undefined || header.slice(0, 7).toLowerCase() !== 'bearer ') return false;
+  const given = Buffer.from(header.slice(7), 'utf8');
   if (given.length !== expected.length) return false;
   return crypto.timingSafeEqual(given, expected);
 }

@@ -85,6 +85,21 @@ describe('content in tool results', () => {
     expect((result.content as { text: string }[])[0]!.text).not.toContain('files.example');
   });
 
+  it('applies to error results too: an email in the error details loses html and text', async () => {
+    const conflict = { error: { type: 'conflict_error', code: 'already_sent', message: 'Already sent.', param: null, details: { email: EMAIL } } };
+    const stripped = await connect({}, () => json(conflict, 409));
+    const result = await stripped.call('update_email', { id: 'em_1', scheduled_at: '2026-12-11T09:00:00Z' });
+    expect(result.isError).toBe(true);
+    const details = (result.structuredContent as { error: { details: { email: Record<string, unknown> } } }).error.details;
+    expect(details.email).not.toHaveProperty('html');
+    expect(details.email).not.toHaveProperty('text');
+    expect(details.email).toMatchObject({ subject: 'Your invoice', to: ['b@example.org'] });
+
+    const kept = await connect({ includeContent: true }, () => json(conflict, 409));
+    const full = await kept.call('update_email', { id: 'em_1', scheduled_at: '2026-12-11T09:00:00Z' });
+    expect((full.structuredContent as { error: { details: unknown } }).error.details).toEqual({ email: EMAIL });
+  });
+
   it('keeps everything with includeContent', async () => {
     const email = await connect({ includeContent: true }, () => json(EMAIL));
     expect((await email.call('get_email', { id: 'em_1' })).structuredContent).toEqual(EMAIL);

@@ -101,6 +101,13 @@ describe('--http', () => {
     expect((await raw(port, { host, authorization: TOKEN })).status).toBe(401);
   });
 
+  it('accepts the Bearer scheme in any case (RFC 7235)', async () => {
+    const { port } = await start();
+    const host = `127.0.0.1:${port}`;
+    expect((await raw(port, { host, authorization: `bearer ${TOKEN}` })).status).toBe(200);
+    expect((await raw(port, { host, authorization: `BEARER ${TOKEN}` })).status).toBe(200);
+  });
+
   it('serves only POST on /mcp', async () => {
     const { port } = await start();
     const auth = { host: `127.0.0.1:${port}`, authorization: `Bearer ${TOKEN}` };
