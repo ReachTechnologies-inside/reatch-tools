@@ -209,6 +209,19 @@ jobs:
       - name: npm 11.19.0
         run: npm install --global npm@11.19.0
 
+      # The token is used before any project code runs (no npm ci, no npm script of this repository precedes it).
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.CONFORMANCE_REPO }}
+          token: ${{ secrets.CONFORMANCE_READ_TOKEN }}
+          path: reatch-sdk-conformance
+          persist-credentials: false
+
+      # Builds dist/ (the reatch-conformance command).
+      - name: Install the conformance suite
+        working-directory: reatch-sdk-conformance
+        run: npm ci
+
       - name: Install
         run: npm ci
 
@@ -221,18 +234,6 @@ jobs:
           npm run build
           node scripts/check-pack.mjs
           node scripts/check-readme.mjs
-
-      - uses: actions/checkout@v7
-        with:
-          repository: ${{ env.CONFORMANCE_REPO }}
-          token: ${{ secrets.CONFORMANCE_READ_TOKEN }}
-          path: reatch-sdk-conformance
-          persist-credentials: false
-
-      # Builds dist/ (the reatch-conformance command).
-      - name: Install the conformance suite
-        working-directory: reatch-sdk-conformance
-        run: npm ci
 
       - name: Conformance and coverage
         run: |
