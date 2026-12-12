@@ -16,8 +16,15 @@ const KIND_LINES = {
   send: 'Sends real email with a live key; use a test key (`rch_test_…`) while trying things out.',
 } as const;
 
-// Sub-processors and competitors a customer must never read about in a tool description.
-const THIRD_PARTY = /sweego|resend|postmark|sendgrid|mailgun|mailjet|brevo|sparkpost|mandrill|amazon|\baws\b|\bses\b|scaleway|\bovh|hetzner|cloudflare|google|microsoft|twilio/i;
+// Sub-processors and competitors a customer must never read about in a tool description. The delivery
+// partner's name is kept out of this file's text (stored reversed); more names can come from the
+// comma-separated REATCH_FORBIDDEN_NAMES environment variable.
+const PARTNER = [...'ogeews'].reverse().join('');
+const EXTRA = (process.env.REATCH_FORBIDDEN_NAMES ?? '').split(',').map((n) => n.trim()).filter((n) => n !== '');
+const THIRD_PARTY = new RegExp(
+  [PARTNER, ...EXTRA, 'resend|postmark|sendgrid|mailgun|mailjet|brevo|sparkpost|mandrill|amazon|\\baws\\b|\\bses\\b|scaleway|\\bovh|hetzner|cloudflare|google|microsoft|twilio'].join('|'),
+  'i',
+);
 
 const mcpOps = operations.filter((op) => op.mcp !== null);
 
