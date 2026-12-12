@@ -1,7 +1,6 @@
 {
   "name": "@reatch/cli",
   "version": "0.1.0",
-  "private": true,
   "description": "The reatch command line.",
   "license": "MIT",
   "type": "module",

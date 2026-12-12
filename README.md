@@ -72,10 +72,9 @@ release-please counts a commit for a package when it touches that package's dire
 Before switching releases on, a maintainer:
 
 1. switches the SDK dependency of `packages/cli` and `packages/mcp` (and `packages/core`) from the `vendor/` tarball to the published `@reatch/sdk` on npm, with an exact version (the build job refuses a `file:` dependency);
-2. removes `"private": true` from `packages/cli/package.json` and `packages/mcp/package.json` (npm refuses to publish a private package);
-3. creates the Homebrew tap repository, puts its name in place of `<tap>` in `packages/cli/README.md`, and copies each release's `reatch.rb` there as `Formula/reatch.rb`; makes the release assets publicly downloadable (Homebrew and the install instructions fetch them without credentials) and puts the release page in place of `<release page>`;
-4. sets `RELEASE_PLEASE_TOKEN` and configures the npm trusted publishers;
-5. sets `RELEASE_ENABLED` and `PUBLISH_ENABLED` to `true`.
+2. creates the Homebrew tap repository, puts its name in place of `<tap>` in `packages/cli/README.md`, and copies each release's `reatch.rb` there as `Formula/reatch.rb`; makes the release assets publicly downloadable (Homebrew and the install instructions fetch them without credentials) and puts the release page in place of `<release page>`;
+3. sets `RELEASE_PLEASE_TOKEN` and configures the npm trusted publishers;
+4. sets `RELEASE_ENABLED` and `PUBLISH_ENABLED` to `true`.
 
 ## Licence
 

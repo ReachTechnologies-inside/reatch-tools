@@ -1,7 +1,6 @@
 {
   "name": "@reatch/mcp",
   "version": "0.1.0",
-  "private": true,
   "description": "The local re@ch MCP server.",
   "license": "MIT",
   "type": "module",
