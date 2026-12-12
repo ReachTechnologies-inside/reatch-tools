@@ -69,6 +69,7 @@ jobs:
           --config-file release-please-config.json --manifest-file .release-please-manifest.json
 
       - name: Open or update the release pull request
+        continue-on-error: true
         env:
           TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
         run: >-
@@ -253,14 +254,14 @@ jobs:
           name: npm-${{ matrix.tool }}
           path: ${{ runner.temp }}/package/reatch-${{ matrix.tool }}-${{ env.VERSION }}.tgz
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
       - uses: actions/upload-artifact@v7
         with:
           name: sbom-${{ matrix.tool }}
           path: ${{ runner.temp }}/sbom/reatch-${{ matrix.tool }}-${{ env.VERSION }}.cdx.json
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   binaries:
     needs: plan
@@ -268,7 +269,7 @@ jobs:
     uses: ./.github/workflows/binaries.yml
     with:
       ref: refs/tags/${{ fromJSON(needs.plan.outputs.plan).cli.tag }}
-      retention-days: 1
+      retention-days: 7
 
   # Runs only render-formula.mjs (no install) from the CLI's tag, with contents: read.
   formula:
