@@ -21,22 +21,17 @@ reatch --version
 
 Or run it without installing: `npx @reatch/cli emails list`.
 
-**Homebrew** (macOS and Linux):
+**Standalone binaries.** Each release has a single executable per platform, with no Node.js needed: `reatch-darwin-arm64` (Apple silicon), `reatch-darwin-x64` (Intel Mac), `reatch-linux-x64`, `reatch-linux-arm64` and `reatch-windows-x64.exe`. Download yours from the [CLI release](https://github.com/ReachTechnologies-inside/reatch-tools/releases) (tags `cli-v<version>`), make it executable and put it on your `PATH`:
 
 ```sh
-brew install <tap>/reatch
-```
-
-**Standalone binaries.** Each release has a single executable per platform, with no Node.js needed: `reatch-darwin-arm64` (Apple silicon), `reatch-darwin-x64` (Intel Mac), `reatch-linux-x64`, `reatch-linux-arm64` and `reatch-windows-x64.exe`. Download yours from the release page, make it executable and put it on your `PATH`:
-
-```sh
-curl -fsSLo reatch https://<release page>/reatch-darwin-arm64
+v=0.1.0 # x-release-please-version
+curl -fsSLo reatch "https://github.com/ReachTechnologies-inside/reatch-tools/releases/download/cli-v$v/reatch-darwin-arm64"
 chmod +x reatch
 sudo mv reatch /usr/local/bin/reatch
 reatch --version
 ```
 
-The macOS binaries are not notarised yet: download them with `curl` as above (a browser download is quarantined by macOS) or install with Homebrew. The Linux binaries need glibc; on musl distributions such as Alpine, install with npm. Every binary includes the OS keychain support that `reatch login` uses.
+The macOS binaries are not notarised yet: download them with `curl` as above (a browser download is quarantined by macOS) or install with npm. The Linux binaries need glibc; on musl distributions such as Alpine, install with npm. Every binary includes the OS keychain support that `reatch login` uses.
 
 ## Log in
 

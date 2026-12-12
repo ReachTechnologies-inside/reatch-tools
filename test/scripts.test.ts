@@ -247,7 +247,7 @@ describe('use-registry-sdk', () => {
     w('vendor/SDK', 'commit=x\n');
     w('vendor/reatch-sdk-0.1.0-abc1234.tgz', 'tgz');
     w('scripts/vendor-sdk.mjs', '//');
-    w('README.md', 'a. Both packages depend on the SDK through a tarball in `vendor/` (`vendor/SDK` names the `reatch-node` commit it was packed from); `npm run vendor-sdk` replaces it. b\n1. switches the SDK dependency of x (the build job).\n2. creates the Homebrew tap\n3. sets `RELEASE_PLEASE_TOKEN`\n4. sets `RELEASE_ENABLED`\n');
+    w('README.md', 'a. Both packages depend on the SDK through a tarball in `vendor/` (`vendor/SDK` names the `reatch-node` commit it was packed from); `npm run vendor-sdk` replaces it. b\n1. switches the SDK dependency of x (the build job).\n2. makes the repository public\n3. sets `RELEASE_PLEASE_TOKEN`\n4. sets `RELEASE_ENABLED`\n');
     return dir;
   }
   const files = ['package.json', 'README.md', 'packages/cli/package.json', 'packages/core/package.json'];
@@ -264,7 +264,7 @@ describe('use-registry-sdk', () => {
     expect(existsSync(join(dir, 'scripts/vendor-sdk.mjs'))).toBe(false);
     expect(readFileSync(join(dir, 'package.json'), 'utf8')).not.toContain('vendor-sdk');
     expect(readFileSync(join(dir, 'README.md'), 'utf8')).toContain('depend on the published `@reatch/sdk` on npm');
-    expect(readFileSync(join(dir, 'README.md'), 'utf8')).toContain('\n1. creates the Homebrew tap\n2. sets `RELEASE_PLEASE_TOKEN`\n3. sets `RELEASE_ENABLED`\n');
+    expect(readFileSync(join(dir, 'README.md'), 'utf8')).toContain('\n1. makes the repository public\n2. sets `RELEASE_PLEASE_TOKEN`\n3. sets `RELEASE_ENABLED`\n');
     const snapshot = files.map((f) => readFileSync(join(dir, f), 'utf8'));
     expect(script('use-registry-sdk.mjs', ['--version', '0.1.0', '--root', dir]).code).toBe(0);
     expect(files.map((f) => readFileSync(join(dir, f), 'utf8'))).toEqual(snapshot);

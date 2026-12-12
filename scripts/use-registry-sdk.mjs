@@ -62,7 +62,7 @@ export function useRegistrySdk(root, version) {
     const step = /^1\. switches the SDK dependency .*\n/m;
     if (step.test(text)) {
       text = text.replace(step, '');
-      text = text.replace(/^([2-9])\. (?=creates the Homebrew|sets `RELEASE_PLEASE_TOKEN`|sets `RELEASE_ENABLED`)/gm, (_, n) => `${Number(n) - 1}. `);
+      text = text.replace(/^([2-9])\. (?=makes the repository public|sets `RELEASE_PLEASE_TOKEN`|sets `RELEASE_ENABLED`)/gm, (_, n) => `${Number(n) - 1}. `);
     }
     writeIfChanged(readme, text);
   }
