@@ -40,7 +40,6 @@ function writeIfChanged(file, text) {
 
 export function useRegistrySdk(root, version) {
   const dir = join(root, 'packages');
-  let changed = 0;
   for (const name of readdirSync(dir)) {
     const file = join(dir, name, 'package.json');
     if (!existsSync(file)) continue;
@@ -48,7 +47,6 @@ export function useRegistrySdk(root, version) {
     if (json.dependencies?.['@reatch/sdk'] === undefined) continue;
     json.dependencies['@reatch/sdk'] = version;
     const text = `${JSON.stringify(json, null, 2)}\n`;
-    if (readFileSync(file, 'utf8') !== text) changed += 1;
     writeIfChanged(file, text);
   }
   rmSync(join(root, 'vendor'), { recursive: true, force: true });
@@ -66,7 +64,6 @@ export function useRegistrySdk(root, version) {
     }
     writeIfChanged(readme, text);
   }
-  return changed;
 }
 
 function main() {
