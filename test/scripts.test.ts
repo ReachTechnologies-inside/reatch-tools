@@ -7,9 +7,9 @@
 // a fake CLI that records the arguments it is given.
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -229,5 +229,50 @@ describe('check-readme', () => {
     expect(code).toBe(1);
     expect(calls).toHaveLength(0);
     expect(stderr).toContain('no `reatch` command line');
+  });
+});
+
+describe('use-registry-sdk', () => {
+  function fixtureRepo(): string {
+    const dir = temp();
+    const w = (rel: string, text: string) => {
+      mkdirSync(dirname(join(dir, rel)), { recursive: true });
+      writeFileSync(join(dir, rel), text);
+    };
+    const dep = '"@reatch/sdk": "file:../../vendor/reatch-sdk-0.1.0-abc1234.tgz"';
+    w('package.json', '{\n  "scripts": {\n    "gen": "x",\n    "vendor-sdk": "node scripts/vendor-sdk.mjs",\n    "build": "y"\n  }\n}\n');
+    w('packages/cli/package.json', `{\n  "name": "@reatch/cli",\n  "dependencies": {\n    "@napi-rs/keyring": "2.1.2",\n    ${dep}\n  }\n}\n`);
+    w('packages/core/package.json', `{\n  "name": "core",\n  "dependencies": {\n    ${dep}\n  }\n}\n`);
+    w('packages/other/package.json', '{\n  "name": "other"\n}\n');
+    w('vendor/SDK', 'commit=x\n');
+    w('vendor/reatch-sdk-0.1.0-abc1234.tgz', 'tgz');
+    w('scripts/vendor-sdk.mjs', '//');
+    w('README.md', 'a. Both packages depend on the SDK through a tarball in `vendor/` (`vendor/SDK` names the `reatch-node` commit it was packed from); `npm run vendor-sdk` replaces it. b\n1. switches the SDK dependency of x (the build job).\n2. creates the Homebrew tap\n3. sets `RELEASE_PLEASE_TOKEN`\n4. sets `RELEASE_ENABLED`\n');
+    return dir;
+  }
+  const files = ['package.json', 'README.md', 'packages/cli/package.json', 'packages/core/package.json'];
+
+  it('pins the exact version, removes the vendored files and is idempotent', () => {
+    const dir = fixtureRepo();
+    const first = script('use-registry-sdk.mjs', ['--version', '0.1.0', '--root', dir]);
+    expect(first.stderr).toBe('');
+    expect(first.code).toBe(0);
+    expect(JSON.parse(readFileSync(join(dir, 'packages/cli/package.json'), 'utf8')).dependencies).toEqual({ '@napi-rs/keyring': '2.1.2', '@reatch/sdk': '0.1.0' });
+    expect(JSON.parse(readFileSync(join(dir, 'packages/core/package.json'), 'utf8')).dependencies).toEqual({ '@reatch/sdk': '0.1.0' });
+    expect(readFileSync(join(dir, 'packages/other/package.json'), 'utf8')).toBe('{\n  "name": "other"\n}\n');
+    expect(existsSync(join(dir, 'vendor'))).toBe(false);
+    expect(existsSync(join(dir, 'scripts/vendor-sdk.mjs'))).toBe(false);
+    expect(readFileSync(join(dir, 'package.json'), 'utf8')).not.toContain('vendor-sdk');
+    expect(readFileSync(join(dir, 'README.md'), 'utf8')).toContain('depend on the published `@reatch/sdk` on npm');
+    expect(readFileSync(join(dir, 'README.md'), 'utf8')).toContain('\n1. creates the Homebrew tap\n2. sets `RELEASE_PLEASE_TOKEN`\n3. sets `RELEASE_ENABLED`\n');
+    const snapshot = files.map((f) => readFileSync(join(dir, f), 'utf8'));
+    expect(script('use-registry-sdk.mjs', ['--version', '0.1.0', '--root', dir]).code).toBe(0);
+    expect(files.map((f) => readFileSync(join(dir, f), 'utf8'))).toEqual(snapshot);
+  });
+
+  it('refuses a version that is not exact', () => {
+    const { code, stderr } = script('use-registry-sdk.mjs', ['--version', '^0.1.0', '--root', temp()]);
+    expect(code).toBe(1);
+    expect(stderr).toContain('exact version');
   });
 });
