@@ -46,6 +46,20 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
 
+      # A release pull request must not ship a package that depends on the vendored SDK tarball.
+      - name: Release branch uses the registry SDK
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          case "$BRANCH" in
+            release-please--*)
+              if grep -l '"@reatch/sdk": *"file:' packages/*/package.json; then
+                echo "::error::The packages above depend on @reatch/sdk with a file: spec; run scripts/use-registry-sdk.mjs --version <x.y.z> (then npm install) before releasing."
+                exit 1
+              fi
+              ;;
+          esac
+
       - name: Install
         run: npm ci
 
