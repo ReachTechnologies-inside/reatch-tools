@@ -8,6 +8,8 @@ reatch login
 reatch emails send --from 'Acme <hello@acme.example>' --to you@example.org --subject 'Hello' --text 'Sent from the command line.'
 ```
 
+Documentation: [Quickstart for the CLI](https://docs.reatch.eu/quickstart/cli).
+
 ## Install
 
 **npm** (Node.js 22.4 or later):

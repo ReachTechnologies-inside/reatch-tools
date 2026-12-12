@@ -2,6 +2,8 @@
 
 The local MCP server for the re@ch email API. It gives an AI agent the API's operations as MCP tools (`send_email`, `list_emails`, `get_domain`, `list_webhook_deliveries` and more), running on your machine with your API key. It speaks MCP over standard input and output, or over HTTP on `127.0.0.1` with `--http`.
 
+Documentation: [Quickstart for the MCP server](https://docs.reatch.eu/quickstart/mcp).
+
 ## Configure your MCP client
 
 Most MCP clients start local servers from a JSON configuration like this one (Node.js 22.4 or later):
