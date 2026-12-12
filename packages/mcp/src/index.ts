@@ -4,7 +4,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { callOperation, ConfigurationError, ConnectionError, createClient, errorJson, TimeoutError, UsageError, type CallMeta, type ToolDeps } from '@reatch/tools-core';
-import type { Reatch } from 'reatch';
+import type { Reatch } from '@reatch/sdk';
 import { stripContent } from './content.ts';
 import { allTools } from './tools.ts';
 import pkg from '../package.json' with { type: 'json' };

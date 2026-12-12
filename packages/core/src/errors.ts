@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 re@ch
 
-import { ConfigurationError, ConnectionError, QuotaExceededError, RateLimitError, ReatchError, SendRateRestrictedError, TimeoutError, WebhookVerificationError } from 'reatch';
+import { ConfigurationError, ConnectionError, QuotaExceededError, RateLimitError, ReatchError, SendRateRestrictedError, TimeoutError, WebhookVerificationError } from '@reatch/sdk';
 
 /** A mistake in what the user typed or sent to the tool (unknown flag, invalid JSON, missing path parameter). Exit code 2. */
 export class UsageError extends Error {

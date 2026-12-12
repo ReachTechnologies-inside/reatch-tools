@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 re@ch
 
-import type { Reatch } from 'reatch';
+import type { Reatch } from '@reatch/sdk';
 import { UsageError } from './errors.ts';
 import type { JsonSchema, ToolOperation } from './generated/operations.ts';
 

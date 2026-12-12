@@ -18,4 +18,4 @@ export {
   SendRateRestrictedError,
   TimeoutError,
   WebhookVerificationError,
-} from 'reatch';
+} from '@reatch/sdk';

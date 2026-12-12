@@ -2,7 +2,7 @@
 // Copyright (c) 2026 re@ch
 
 import { readFile } from 'node:fs/promises';
-import { Reatch } from 'reatch';
+import { Reatch } from '@reatch/sdk';
 import { UsageError } from '@reatch/tools-core';
 import { readStdin } from '../args.ts';
 import { asString, isTty } from '../config.ts';

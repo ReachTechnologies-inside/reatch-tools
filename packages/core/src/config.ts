@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 re@ch
 
-import { Reatch } from 'reatch';
+import { Reatch } from '@reatch/sdk';
 
 export interface ToolConfig {
   apiKey?: string | null;
