@@ -56,6 +56,21 @@ describe('check-pack', () => {
     expect(stderr).not.toContain('does not ship package.json');
   });
 
+  it('fails when repository.url or repository.directory is missing or wrong', () => {
+    const root = temp();
+    const write = (dir: string, repository?: unknown) => {
+      mkdirSync(join(root, dir), { recursive: true });
+      writeFileSync(join(root, dir, 'package.json'), JSON.stringify({ name: `@reatch/${dir.slice(9)}`, repository }));
+    };
+    write('packages/cli', { type: 'git', url: 'git+https://example.com/x.git', directory: 'packages/mcp' });
+    write('packages/mcp');
+    const { code, stderr } = script('check-pack.mjs', ['--listing', join(FIXTURES, 'pack-ok.json'), '--root', root]);
+    expect(code).toBe(1);
+    expect(stderr).toContain('@reatch/cli repository.directory is packages/mcp, expected packages/cli');
+    expect(stderr).toContain('@reatch/mcp has no repository.url');
+    expect(stderr).toContain('@reatch/mcp has no repository.directory');
+  });
+
   it('fails on a listing that is not npm pack JSON', () => {
     const dir = temp();
     writeFileSync(join(dir, 'listing.json'), '{"files": []}');

@@ -6,17 +6,19 @@
 // packages/mcp must list only dist/**, README.md, LICENSE and package.json, and each of README.md,
 // LICENSE, package.json and at least one dist/ file. Run after `npm run build`.
 // --listing <file> checks a saved `npm pack --dry-run --json` output instead (the tests' fixtures).
+// Also checks each package's package.json for repository.url and repository.directory (npm provenance needs
+// them) and that the directory is the package's path. --root <dir> reads packages from another tree (tests).
 // Exits 0 when every package passes, 1 when one does not, 2 on a usage error.
 //
-//   node scripts/check-pack.mjs [--listing <file>]
+//   node scripts/check-pack.mjs [--listing <file>] [--root <dir>]
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
+let ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PACKAGES = ['packages/cli', 'packages/mcp'];
 const REQUIRED = ['package.json', 'README.md', 'LICENSE'];
 
@@ -39,6 +41,22 @@ function problems(entry) {
   return found;
 }
 
+/** Problems with the repository metadata of the package in dir (npm provenance requires it). */
+function metadataProblems(dir) {
+  let json;
+  try {
+    json = JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8'));
+  } catch (error) {
+    return [`${dir}/package.json cannot be read: ${error.message}`];
+  }
+  const repo = json.repository;
+  const found = [];
+  if (typeof repo?.url !== 'string' || repo.url === '') found.push(`${json.name} has no repository.url`);
+  if (typeof repo?.directory !== 'string' || repo.directory === '') found.push(`${json.name} has no repository.directory`);
+  else if (repo.directory !== dir) found.push(`${json.name} repository.directory is ${repo.directory}, expected ${dir}`);
+  return found;
+}
+
 function parseListing(text, source) {
   let listing;
   try {
@@ -53,7 +71,9 @@ function parseListing(text, source) {
 
 let listingFile;
 try {
-  ({ values: { listing: listingFile } } = parseArgs({ options: { listing: { type: 'string' } }, strict: true }));
+  const { values } = parseArgs({ options: { listing: { type: 'string' }, root: { type: 'string' } }, strict: true });
+  listingFile = values.listing;
+  if (values.root !== undefined) ROOT = resolve(values.root);
 } catch (error) {
   fail(error.message);
 }
@@ -75,10 +95,10 @@ if (listingFile !== undefined) {
   }
 }
 
-const found = entries.flatMap(problems);
+const found = [...entries.flatMap(problems), ...PACKAGES.flatMap(metadataProblems)];
 if (found.length > 0) {
   for (const problem of found) console.error(`check-pack: ${problem}`);
-  console.error('check-pack: a published package ships only dist/, README.md, LICENSE and package.json (its "files" field).');
+  console.error('check-pack: a published package ships only dist/, README.md, LICENSE and package.json (its "files" field), and its package.json names the repository and its directory.');
   process.exit(1);
 }
 for (const entry of entries) console.log(`${entry.name}: ${entry.files.map((f) => f.path).join(', ')}`);

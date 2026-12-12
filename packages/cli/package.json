@@ -3,6 +3,21 @@
   "version": "0.1.0",
   "description": "The reatch command line.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ReachTechnologies-inside/reatch-tools.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://docs.reatch.eu",
+  "bugs": {
+    "url": "https://github.com/ReachTechnologies-inside/reatch-tools/issues"
+  },
+  "keywords": [
+    "reatch",
+    "email",
+    "email-api",
+    "cli"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22.4"
