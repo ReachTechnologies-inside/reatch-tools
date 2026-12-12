@@ -35,7 +35,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@reatch/sdk": "file:../../vendor/reatch-sdk-0.1.0-9678fdf.tgz"
+    "@reatch/sdk": "0.1.0"
   },
   "devDependencies": {
     "@reatch/tools-core": "0.0.0"

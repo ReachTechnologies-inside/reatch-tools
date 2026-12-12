@@ -11,7 +11,6 @@
     "gen": "node scripts/gen.mjs",
     "gen:check": "node scripts/gen.mjs && git diff --exit-code packages/core/src/generated",
     "pin-openapi": "node scripts/pin-openapi.mjs",
-    "vendor-sdk": "node scripts/vendor-sdk.mjs",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

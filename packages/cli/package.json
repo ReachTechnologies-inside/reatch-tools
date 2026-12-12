@@ -34,7 +34,7 @@
   },
   "dependencies": {
     "@napi-rs/keyring": "2.1.2",
-    "@reatch/sdk": "file:../../vendor/reatch-sdk-0.1.0-9678fdf.tgz"
+    "@reatch/sdk": "0.1.0"
   },
   "devDependencies": {
     "@reatch/tools-core": "0.0.0"
